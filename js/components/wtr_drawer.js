@@ -1,18 +1,15 @@
 import { escapeHtml, generatedCoverColor } from './book_card.js';
 import { coverCropStyleAttr } from '../core/cover_crop.js';
 
+// Books added after the last drag-reorder have no wtrPosition; they go on top
+// (newest first) so a new addition is never buried under the manual order.
 export function sortWtrList(wantList) {
-  const hasPositions = wantList.some(e => e.wtrPosition != null);
-  if (hasPositions) {
-    wantList.sort((a, b) => {
-      const pa = a.wtrPosition != null ? a.wtrPosition : Infinity;
-      const pb = b.wtrPosition != null ? b.wtrPosition : Infinity;
-      if (pa !== pb) return pa - pb;
-      return (b.createdAt || 0) - (a.createdAt || 0);
-    });
-  } else {
-    wantList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  }
+  wantList.sort((a, b) => {
+    const pa = a.wtrPosition != null ? a.wtrPosition : -Infinity;
+    const pb = b.wtrPosition != null ? b.wtrPosition : -Infinity;
+    if (pa !== pb) return pa - pb;
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
   return wantList;
 }
 
