@@ -1,5 +1,5 @@
 // sw.js - basic PWA service worker
-const VERSION='v542';
+const VERSION='v543';
 const CACHE_NAME='bookish-precache-'+VERSION;
 const PRECACHE=[
   '/',

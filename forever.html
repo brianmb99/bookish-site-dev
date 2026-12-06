@@ -1060,6 +1060,19 @@ html:not(.is-signed-in) #friendsHeaderBtn{display:none}
   box-shadow:none!important;
 }
 .omnibox-result-add:hover{background:var(--color-bg-surface);border-color:var(--color-border-default);color:var(--color-text-primary)}
+.omnibox-quick-add{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:34px;min-height:34px!important;
+  padding:0 8px;
+  font-size:1.05rem;font-weight:500;line-height:1;
+}
+.omnibox-quick-add[data-state="pending"]{opacity:.5;cursor:progress}
+.omnibox-quick-add[data-state="added"]{
+  background:transparent;border-color:transparent;
+  color:var(--color-accent);cursor:default;
+}
+.omnibox-quick-add[data-state="pending"]:hover{background:rgba(15,17,20,.24);border-color:var(--color-border-subtle);color:var(--color-text-secondary)}
+.omnibox-quick-add[data-state="added"]:hover{background:transparent;border-color:transparent;color:var(--color-accent)}
 .omnibox-manual-add{
   display:flex;
   align-items:center;
@@ -1928,6 +1941,28 @@ html.modal-transitioning::view-transition-new(root){
   .account-key-reminder-icon{order:0}
   .account-key-reminder-close{order:2;margin-left:auto}
   .account-key-reminder-actions{order:3;flex-basis:100%;justify-content:flex-start;margin-top:4px}
+}
+/* Home Screen prompt (core/storage_protection.js): iPhone/iPad browser tabs
+   only, same slot and look as .account-key-reminder. */
+.home-screen-prompt{background:var(--color-bg-surface);border:1px solid var(--color-border-subtle);border-radius:10px;padding:12px 16px;margin:16px 0;display:none;opacity:0;transition:opacity 150ms ease-out}
+.home-screen-prompt.is-visible{display:flex;opacity:1;animation:fadeIn .3s ease-out}
+.home-screen-prompt-content{display:flex;align-items:center;gap:12px;width:100%}
+.home-screen-prompt-icon{flex:0 0 auto;color:var(--color-accent);display:flex;align-items:center;justify-content:center}
+.home-screen-prompt-text{flex:1 1 auto;display:flex;flex-direction:column;gap:2px;min-width:0}
+.home-screen-prompt-title{font-size:.85rem;font-weight:600;color:var(--color-text-primary)}
+.home-screen-prompt-body{font-size:.75rem;color:var(--color-text-secondary);line-height:1.4}
+.home-screen-prompt-body strong{font-weight:600;color:var(--color-text-primary)}
+.home-screen-prompt-actions{flex:0 0 auto;display:flex;gap:8px;align-items:center}
+.home-screen-prompt-actions[hidden]{display:none}
+.home-screen-prompt-actions .btn{font-size:.8rem;padding:6px 12px;min-height:0;white-space:nowrap}
+.home-screen-prompt-close{flex:0 0 auto;align-self:flex-start;background:transparent;border:none;color:var(--color-text-muted);cursor:pointer;padding:6px;border-radius:4px;display:flex;align-items:center;justify-content:center;min-width:32px;min-height:32px;box-shadow:none}
+.home-screen-prompt-close:hover{color:var(--color-text-secondary);background:var(--color-bg-surface)}
+@media (max-width: 600px){
+  .home-screen-prompt-content{flex-wrap:wrap}
+  .home-screen-prompt-text{flex-basis:calc(100% - 80px);order:1}
+  .home-screen-prompt-icon{order:0}
+  .home-screen-prompt-close{order:2;margin-left:auto}
+  .home-screen-prompt-actions{order:3;flex-basis:100%;justify-content:flex-start;margin-top:4px}
 }
 /* Install popover (iOS/Android instructions) */
 .install-popover{position:absolute;top:100%;right:0;margin-top:8px;z-index:999;animation:fadeIn .2s ease-out}
@@ -3258,6 +3293,11 @@ form.inline label.toggle-switch{display:flex}
   border-radius: 8px;
   margin: 0 0 10px;
 }
+.auth-note a {
+  color: var(--color-text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
 /* Success message after account creation — larger than regular progress
    so the "check your email" sub-message is readable. */
@@ -3568,6 +3608,16 @@ form.inline label.toggle-switch{display:flex}
   margin-top:0;
   align-self:flex-start;
 }
+.account-panel-sub-btn-secondary.account-delete-btn{
+  color:#fca5a5;
+  border-color:rgba(220,38,38,.42);
+}
+.account-panel-sub-btn-secondary.account-delete-btn:hover{
+  color:#fecaca;
+  background:rgba(220,38,38,.12);
+  border-color:rgba(220,38,38,.58);
+}
+#deleteAccountError:not([hidden]){margin-bottom:8px}
 .account-display-name-summary{
   display:grid;
   grid-template-columns:minmax(0,1fr) auto;
@@ -7346,7 +7396,9 @@ body {
 <body>
   <main>
     <header class="page-header">
-      <a class="brand" href="/" aria-label="Bookish home">Bookish</a>
+      <!-- Absolute links: this file is also published to Arweave and saved to
+           disk, where root-relative links point at the gateway or file:///. -->
+      <a class="brand" href="https://getbookish.app/" aria-label="Bookish home">Bookish</a>
       <h1>Recover your library</h1>
       <p class="lede">
         This page reads your books directly from Arweave and decrypts them in
@@ -7417,8 +7469,10 @@ body {
         only if you know a specific gateway is healthier right now.
       </p>
       <label for="gateways">Gateways (one per line)</label>
-      <textarea id="gateways" rows="3" autocomplete="off" spellcheck="false">https://arweave.net
-https://g8way.io</textarea>
+      <textarea id="gateways" rows="4" autocomplete="off" spellcheck="false">https://arweave.net
+https://ardrive.net
+https://turbo-gateway.com
+https://ar-io.dev</textarea>
     </details>
 
     <section class="recovery-panel actions-card">
@@ -7439,9 +7493,9 @@ https://g8way.io</textarea>
         by <code>@tarn/recover</code>.
       </p>
       <p class="footer-links">
-        <a href="/">Home</a> <span class="sep">|</span>
-        <a href="/about.html">About</a> <span class="sep">|</span>
-        <a href="/faq.html">FAQ</a>
+        <a href="https://getbookish.app/">Home</a> <span class="sep">|</span>
+        <a href="https://getbookish.app/about.html">About</a> <span class="sep">|</span>
+        <a href="https://getbookish.app/faq.html">FAQ</a>
       </p>
     </footer>
   </main>
@@ -16489,6 +16543,42 @@ function validateOptions(opts) {
   }
 }
 
+// tools/forever/src/schema.ts
+var BOOKISH_APP_ID = "bookish";
+var BOOKISH_SCHEMA = {
+  appId: "bookish",
+  version: 6,
+  collections: {
+    books: {
+      primaryKey: "bookId",
+      fields: {
+        bookId: "string",
+        title: "string",
+        author: "string?",
+        format: { type: "string", enum: ["print", "paperback", "hardcover", "ebook", "audiobook", "audio", "other"] },
+        dateRead: "number?",
+        readingStatus: { type: "string", enum: ["want_to_read", "reading", "read"], required: false },
+        readingStartedAt: "number?",
+        wtrPosition: "integer?",
+        coverImage: "string?",
+        mimeType: "string?",
+        coverFit: "string?",
+        coverCrop: "json?",
+        work_key: "string?",
+        isbn13: "string?",
+        is_private: "boolean?",
+        notes: "string?",
+        rating: "integer?",
+        tags: "json?",
+        owned: "boolean?",
+        createdAt: "number?",
+        modifiedAt: "number?"
+      },
+      shareable: true
+    }
+  }
+};
+
 // public/js/core/id_core.js
 function formatMonthYearDisplay(ms) {
   if (ms == null || ms === "") return "";
@@ -16654,39 +16744,6 @@ function buildCardHTML(e, isWtrResult, opts = {}) {
 }
 
 // tools/forever/src/page.ts
-var BOOKISH_APP_ID = "bookish";
-var BOOKISH_SCHEMA = {
-  appId: "bookish",
-  version: 4,
-  collections: {
-    books: {
-      primaryKey: "bookId",
-      fields: {
-        bookId: "string",
-        title: "string",
-        author: "string?",
-        format: { type: "string", enum: ["print", "paperback", "hardcover", "ebook", "audiobook", "audio", "other"] },
-        dateRead: "number?",
-        readingStatus: { type: "string", enum: ["want_to_read", "reading", "read"], required: false },
-        readingStartedAt: "number?",
-        wtrPosition: "integer?",
-        coverImage: "string?",
-        mimeType: "string?",
-        coverFit: "string?",
-        work_key: "string?",
-        isbn13: "string?",
-        is_private: "boolean?",
-        notes: "string?",
-        rating: "integer?",
-        tags: "json?",
-        owned: "boolean?",
-        createdAt: "number?",
-        modifiedAt: "number?"
-      },
-      shareable: true
-    }
-  }
-};
 var BOOKS_CSV_COLUMNS = [
   "title",
   "author",

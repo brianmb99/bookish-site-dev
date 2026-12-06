@@ -219,6 +219,14 @@ body::before{
   color:var(--color-text-secondary);
 }
 
+.permanent-archive-note{margin-top:10px}
+.permanent-archive-note a{
+  color:var(--color-primary-hover);
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
+.permanent-archive-note a:hover{color:var(--color-text-primary)}
+
 .how-it-works{margin-bottom:80px}
 
 .section-title{
