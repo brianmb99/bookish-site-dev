@@ -4,20 +4,23 @@
 // added AFTER you built your library would see nothing until you re-saved.
 // The SDK closes this with two surfaces, both wired here:
 //
-//   1. An initial-share seed provider (set once). The SDK calls it at every
-//      new-connection handshake and seeds that connection's first snapshot
-//      with the records the provider names — so a friend sees the whole
-//      public shelf the instant they connect, atomically, no empty entry.
-//      This is the primary path; it covers every connection formed from now
-//      on.
+//   1. An initial-share seed provider (set once per page life, through
+//      tarn_service so it outlives any one SDK client). The SDK calls it at
+//      every new-connection handshake and seeds that connection's first
+//      snapshot with the records the provider names — so a friend sees the
+//      whole public shelf the instant they connect, atomically, no empty
+//      entry. This is the primary path; it covers every connection formed
+//      from now on, whether the session was restored at boot or started by a
+//      sign-up / sign-in on this page.
 //
-//   2. A boot-time reconciliation backstop, run AT MOST ONCE PER CONNECTION
-//      (persisted in localStorage). Its only job is to cover connections the
-//      seed provider couldn't: ones that predate this feature, and the rare
-//      handshake where the seed write failed. For those, outbound is empty, so
-//      it publishes the whole public shelf in one atomic snapshot. Once a
-//      connection has been reconciled it is never touched again — forward
-//      books ride share-on-save, so there is nothing left to do on later boots.
+//   2. A reconciliation backstop, run once per signed-in session after its
+//      first completed sync, and AT MOST ONCE PER CONNECTION (persisted in
+//      localStorage). Its only job is to cover connections the seed provider
+//      couldn't: ones that predate this feature, and the rare handshake where
+//      the seed write failed. For those, outbound is empty, so it publishes
+//      the whole public shelf in one atomic snapshot. Once a connection has
+//      been reconciled it is never touched again — forward books ride
+//      share-on-save, so there is nothing left to do on later boots.
 //
 // What this backstop deliberately does NOT do: diff each connection's outbound
 // set against the library on every boot and per-book share() the difference.
@@ -49,7 +52,8 @@ export function publicBookIdsFrom(repoEntries) {
 }
 
 /**
- * Register the seed provider on the SDK client. `getPublicBookIds` is called
+ * Register the seed provider on `client`: an SDK client, or tarn_service,
+ * which carries it to every client it builds. `getPublicBookIds` is called
  * lazily at handshake time, so it always reflects the current shelf.
  */
 export function installShareSeedProvider(client, getPublicBookIds) {
@@ -156,4 +160,35 @@ export async function reconcileConnectionShares(client, getPublicBookIds, opts =
     }
   }
   return stats;
+}
+
+/**
+ * Build the session-level trigger for reconcileConnectionShares: each call
+ * runs it at most once per signed-in SDK client (a sign-out and a later
+ * sign-in on the same page get their own run), and only once the shelf has
+ * a public book. Call it after a COMPLETED sync, so a fresh-device sign-in
+ * never snapshots a half-synced shelf to a friend.
+ *
+ * @param {{
+ *   getClient: () => Promise<object>,
+ *   getPublicBookIds: () => string[],
+ *   onWarn?: (...a:any[]) => void,
+ *   reconcile?: typeof reconcileConnectionShares,
+ * }} deps
+ * @returns {() => Promise<object|null>} resolves to the reconcile stats, or null when skipped
+ */
+export function createSessionReconciler({ getClient, getPublicBookIds, onWarn, reconcile = reconcileConnectionShares }) {
+  let reconciledClient = null;
+  return async function reconcileOncePerSession() {
+    if (!getPublicBookIds().length) return null;
+    let client;
+    try {
+      client = await getClient();
+    } catch {
+      return null;
+    }
+    if (!client || client === reconciledClient) return null;
+    reconciledClient = client;
+    return reconcile(client, getPublicBookIds, { onWarn });
+  };
 }

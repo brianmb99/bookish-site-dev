@@ -48,6 +48,11 @@ const DLK_STORAGE_KEY = 'bookish.tarn.dlk';
 const _remoteSignOutListeners = new Set();
 let _remoteSignOutNotifiedFor = null;
 
+// The SDK keeps the initial-share seed provider on the client instance, and
+// logout() / deleteAccount() throw that instance away, so it is reapplied to
+// every client init() builds.
+let _shareSeedProvider = null;
+
 function buildClient() {
   return TarnClient.create({
     apiBase: TARN_API,
@@ -125,6 +130,7 @@ export async function init() {
   if (!_initPromise) _initPromise = buildClient();
   _client = await _initPromise;
   _initPromise = null;
+  applyShareSeedProvider(_client);
   // Restore dlk cache from localStorage if a session was resumed (the SDK
   // doesn't expose dlk directly, and resume bypasses register/login).
   if (_client.isLoggedIn() && !_dataLookupKey) {
@@ -137,6 +143,25 @@ async function ensureClient() {
   if (_client) return _client;
   await init();
   return _client;
+}
+
+function applyShareSeedProvider(client) {
+  if (client && typeof client.setInitialShareSeedProvider === 'function') {
+    client.setInitialShareSeedProvider(_shareSeedProvider);
+  }
+}
+
+/**
+ * Register the initial-share seed provider (sharing §6.6) for this page
+ * life: applied to the current client and to every client built later, so a
+ * connection formed after an in-session sign-up, sign-in or account switch is
+ * seeded the same as one formed after a signed-in boot. Pass `null` to clear.
+ *
+ * @param {((connection: unknown) => Promise<Record<string, string[]>>) | null} provider
+ */
+export function setInitialShareSeedProvider(provider) {
+  _shareSeedProvider = provider ?? null;
+  applyShareSeedProvider(_client);
 }
 
 /**

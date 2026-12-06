@@ -30,7 +30,7 @@ import { buildCardHTML as sharedBuildCardHTML, buildCardDetails as sharedBuildCa
 import { renderPipOverlay } from './components/friend_pip.js';
 import { getMatchingFriendBookEntries as friendsGetMatchingFriendBookEntries, primeFriendLibraryCache as friendsPrimeFriendLibraryCache, invalidateFriendLibraryCache as friendsInvalidateLibraryCache, maybePollConnectionsOnSyncCycle as friendsMaybePollConnections } from './core/friends.js';
 import { openFriendBookDetail } from './components/friend_book_detail.js';
-import { installShareSeedProvider, reconcileConnectionShares, publicBookIdsFrom } from './core/friends_backfill.js';
+import { installShareSeedProvider, createSessionReconciler, publicBookIdsFrom } from './core/friends_backfill.js';
 import { setOwnLibraryProvider as setKudosLibraryProvider, flushPendingKudos } from './core/kudos.js';
 import { setStatusLine, showMarkAsReadUndoToast, showStatusToast, showSubscriptionSuccessToast, showUpdateReadyToast } from './components/status_helpers.js';
 import { createWtrDrawerController, sortWtrList } from './components/wtr_drawer.js';
@@ -452,11 +452,15 @@ function resetMobileBookSheetViewport(){
 let entries=[];
 // Book repository — single owner of all book data operations
 let bookRepo = null;
-// §6.6 backfill: SDK client captured once for the boot-time share
-// reconciliation, plus a one-shot guard so it runs only on the first
-// populated sync.
-let _backfillClient = null;
-let _backfillReconciled = false;
+const livePublicBookIds = () => publicBookIdsFrom(bookRepo ? bookRepo.getAll() : []);
+// §6.6 backfill: reconcile existing connections' shared libraries once per
+// signed-in session, after its first completed sync (repairs seed failures,
+// backfills pre-feature connections). Reads the live shelf.
+const reconcileConnectionsOncePerSession = createSessionReconciler({
+  getClient: () => tarnService.getClient(),
+  getPublicBookIds: livePublicBookIds,
+  onWarn: (...a) => console.warn(...a),
+});
 
 // Export for any external callers that need to force-clear auth state
 export function resetKeyState() {
@@ -2959,18 +2963,6 @@ async function initCacheLayer(){
       uiStatusManager.refresh();
       storageProtection.refresh();
       showAccountNudge();
-      // §6.6 backfill: once the shelf has loaded for the first time,
-      // reconcile existing connections' shared libraries (one-shot,
-      // idempotent — repairs seed failures, backfills pre-feature
-      // connections, catches offline drift). Reads the live shelf.
-      if (_backfillClient && !_backfillReconciled && repoEntries.length) {
-        _backfillReconciled = true;
-        reconcileConnectionShares(
-          _backfillClient,
-          () => publicBookIdsFrom(bookRepo ? bookRepo.getAll() : []),
-          { onWarn: (...a) => console.warn(...a) },
-        ).catch(err => console.warn('[Bookish] share reconcile failed:', err?.message || err));
-      }
     });
     bookRepo.on('error', ({ code, message }) => {
       if (code) { appError = message; }
@@ -2986,6 +2978,10 @@ async function initCacheLayer(){
     // — a flash that vanishes before the user can read it is worse than no UI.
     // Threshold of 20 means anything smaller stays silent in the header status.
     bookRepo.on('syncProgress', (event) => {
+      if (event.phase === 'complete') {
+        reconcileConnectionsOncePerSession()
+          .catch(err => console.warn('[Bookish] share reconcile failed:', err?.message || err));
+      }
       const banner = document.getElementById('syncProgressBanner');
       if (!banner) return;
       const countEl = document.getElementById('syncProgressCount');
@@ -3029,6 +3025,12 @@ async function initCacheLayer(){
     // Received kudos (#239) are matched against the user's own finishes.
     setKudosLibraryProvider(() => (bookRepo ? bookRepo.getAll() : []));
 
+    // §6.6 backfill: every connection formed on this page is born carrying
+    // our public shelf — whether the session was restored above or starts
+    // later with a sign-up / sign-in. tarn_service reapplies it to each SDK
+    // client it builds.
+    installShareSeedProvider(tarnService, livePublicBookIds);
+
     // Initialize sync manager
     initSyncManager({
       onStatusChange: () => uiStatusManager.refresh(),
@@ -3064,16 +3066,6 @@ async function initCacheLayer(){
       // (stashed under bookish.pendingDisplayName, #235). Fire-and-forget.
       tarnService.flushPendingDisplayName().catch(err =>
         console.warn('[Bookish] Pending display name flush failed:', err?.message || err)
-      );
-      // §6.6 backfill: register the seed provider NOW (early) so any
-      // connection formed this session is born carrying our public shelf.
-      // The boot reconciliation (one-shot) fires from bookRepo 'change'
-      // once the shelf has synced. Reads the live shelf at call time.
-      tarnService.getClient().then(client => {
-        _backfillClient = client;
-        installShareSeedProvider(client, () => publicBookIdsFrom(bookRepo ? bookRepo.getAll() : []));
-      }).catch(err =>
-        console.warn('[Bookish] backfill provider install failed:', err?.message || err)
       );
       // Handle return from Stripe Checkout (?sub=success / ?sub=cancel).
       handleStripeReturn();
