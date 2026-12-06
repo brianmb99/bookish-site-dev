@@ -31,6 +31,8 @@ const STORAGE_KEYS = {
   DISPLAY_NAME: 'bookish.displayName',
   PENDING_DISPLAY_NAME: 'bookish.pendingDisplayName',
   ACTIVE_FIELDS: 'bookish_active_fields',
+  KUDOS_CARRIER: 'bookish.kudos.carrier',
+  KUDOS_PENDING: 'bookish.kudos.pending',
 };
 const PROFILE_ID = 'self';
 const MAX_DISPLAY_NAME_LENGTH = 64;
@@ -101,6 +103,10 @@ function clearLocalMetadata() {
   // into a later account on this device would cross-contaminate (cf. #231).
   localStorage.removeItem(STORAGE_KEYS.PENDING_DISPLAY_NAME);
   localStorage.removeItem(DLK_STORAGE_KEY);
+  // Kudos state (#239, core/kudos.js) is stamped with the data lookup key,
+  // so it goes with the key; unsent hearts die with the identity, too.
+  localStorage.removeItem(STORAGE_KEYS.KUDOS_CARRIER);
+  localStorage.removeItem(STORAGE_KEYS.KUDOS_PENDING);
 }
 
 // ============ PUBLIC API ============

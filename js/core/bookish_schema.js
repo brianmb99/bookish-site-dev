@@ -92,6 +92,21 @@ export const bookishSchema = defineSchema({
       },
       shareable: true,
     },
+    // Kudos (#239). Each account holds ONE record here — reactionId 'heart' —
+    // and every ♥ it gives shares that record into the book owner's share-log
+    // under content_id `reactions:<work_key>:heart` (see core/kudos.js). The
+    // book identity lives only in that encrypted share-log op: the record's
+    // primary key is a constant, so its plaintext Eid tag names no book.
+    // Adding a collection changes no existing record shape, so `version`
+    // stays put — a bump would make not-yet-updated clients skip new books.
+    reactions: {
+      primaryKey: 'reactionId',
+      fields: {
+        reactionId: 'string',
+        kind: { type: 'string', enum: ['heart'] },
+      },
+      shareable: true,
+    },
   },
 });
 

@@ -31,6 +31,7 @@ import { renderPipOverlay } from './components/friend_pip.js';
 import { getMatchingFriendBookEntries as friendsGetMatchingFriendBookEntries, primeFriendLibraryCache as friendsPrimeFriendLibraryCache, invalidateFriendLibraryCache as friendsInvalidateLibraryCache, maybePollConnectionsOnSyncCycle as friendsMaybePollConnections } from './core/friends.js';
 import { openFriendBookDetail } from './components/friend_book_detail.js';
 import { installShareSeedProvider, reconcileConnectionShares, publicBookIdsFrom } from './core/friends_backfill.js';
+import { setOwnLibraryProvider as setKudosLibraryProvider, flushPendingKudos } from './core/kudos.js';
 import { setStatusLine, showMarkAsReadUndoToast, showStatusToast, showSubscriptionSuccessToast, showUpdateReadyToast } from './components/status_helpers.js';
 import { createWtrDrawerController, sortWtrList } from './components/wtr_drawer.js';
 import { activeEntryCount as countActiveEntries, createOmniboxController } from './components/omnibox_controller.js';
@@ -3025,14 +3026,24 @@ async function initCacheLayer(){
     debugLog('[Bookish] Loaded', entries.length, 'books from cache');
     showAccountNudge();
 
+    // Received kudos (#239) are matched against the user's own finishes.
+    setKudosLibraryProvider(() => (bookRepo ? bookRepo.getAll() : []));
+
     // Initialize sync manager
     initSyncManager({
       onStatusChange: () => uiStatusManager.refresh(),
       onBookSync: syncBooksFromTarn,
       // Friend-handshake heartbeat (the Tarn handshake only progresses
       // inside listIncomingRequests polls — without this, invites never
-      // become connections). Cadence gating lives in friends.js.
-      onConnectionPoll: friendsMaybePollConnections,
+      // become connections). Cadence gating lives in friends.js. The same
+      // slot retries any kudos tap that hit a rate limit or went offline.
+      onConnectionPoll: async () => {
+        try {
+          await friendsMaybePollConnections();
+        } finally {
+          await flushPendingKudos();
+        }
+      },
     });
 
     // Only start sync loop if user is logged in

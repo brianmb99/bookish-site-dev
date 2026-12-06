@@ -18,16 +18,22 @@
 //
 // Tap the row → openFriendBookDetail({ book, connection }).
 //
+// Kudos (#239): each list item holds the row button plus, when the finish is
+// reactable (it has a work_key), a sibling ♥ toggle — siblings because a
+// button can't nest inside a button.
+//
 // Empty case (no events): renders nothing. The drawer's CSS hides
 // `.friends-events:empty` so the drawer collapses gracefully into just the
 // friend strip — which is today's reality (publish-on-save lands in #8).
 
 import { getRecentFinishes, formatRelativeTime } from '../core/activity.js';
+import * as kudos from '../core/kudos.js';
 import { renderFriendAvatar } from './friend_avatar.js';
 import { displayNameForConnection } from './friend_strip.js';
 import { generatedCoverColor, escapeHtml } from './book_card.js';
 import { openFriendBookDetail } from './friend_book_detail.js';
 import { applyCoverCropToImage } from '../core/cover_crop.js';
+import { buildKudosHeart, setKudosHeartPressed } from './kudos_ui.js';
 
 const SECTION_HEADING = 'Recent finishes';
 
@@ -112,6 +118,36 @@ export function buildRecentFinishRow(event, opts = {}) {
 }
 
 /**
+ * Build one list item: the row, plus the ♥ toggle when `opts.kudos` is set
+ * and the event is reactable.
+ *
+ * @param {{ connection: object, book: object, finished_at: number }} event
+ * @param {{
+ *   onRowTap?: (event: object, rowEl: HTMLElement) => void,
+ *   nowMs?: number,
+ *   kudos?: {
+ *     isGiven: (event: object) => boolean,
+ *     onToggle: (event: object, next: boolean, button: HTMLButtonElement) => void,
+ *   } | null,
+ * }} opts
+ * @returns {HTMLElement}
+ */
+export function buildRecentFinishItem(event, opts = {}) {
+  const item = document.createElement('div');
+  item.className = 'recent-finish-item';
+  item.setAttribute('role', 'listitem');
+  item.appendChild(buildRecentFinishRow(event, opts));
+  if (opts.kudos && kudos.isReactable(event)) {
+    item.classList.add('has-kudos');
+    item.appendChild(buildKudosHeart(event, {
+      pressed: opts.kudos.isGiven(event),
+      onToggle: opts.kudos.onToggle,
+    }));
+  }
+  return item;
+}
+
+/**
  * Render the Recent finishes region into the given container.
  *
  * Replaces the container's children. When `events.length === 0` the
@@ -124,6 +160,7 @@ export function buildRecentFinishRow(event, opts = {}) {
  * @param {{
  *   onRowTap?: (event: object, rowEl: HTMLElement) => void,
  *   nowMs?: number,
+ *   kudos?: object | null,
  * }} [opts]
  */
 export function renderRecentFinishes(container, events, opts = {}) {
@@ -147,9 +184,7 @@ export function renderRecentFinishes(container, events, opts = {}) {
   list.className = 'recent-finishes-list';
   list.setAttribute('role', 'list');
   for (const ev of events) {
-    const row = buildRecentFinishRow(ev, opts);
-    row.setAttribute('role', 'listitem');
-    list.appendChild(row);
+    list.appendChild(buildRecentFinishItem(ev, opts));
   }
   section.appendChild(list);
 
@@ -164,13 +199,17 @@ export function renderRecentFinishes(container, events, opts = {}) {
  * stays empty, which the empty-CSS rule hides. Better than blocking the
  * drawer paint on a transient share-log error.
  *
+ * Hearts render from what's known synchronously (this session's taps), then
+ * settle once each friend's outbound kudos state loads.
+ *
  * @param {HTMLElement} container
  * @param {{
  *   onRowTap?: (event: object, rowEl: HTMLElement) => void,
  *   nowMs?: number,
  *   limit?: number,
+ *   kudos?: object | null,
  * }} [opts]
- * @returns {Promise<{ count: number }>}
+ * @returns {Promise<{ count: number, kudosSettled: Promise<void> }>}
  */
 export async function hydrateRecentFinishes(container, opts = {}) {
   if (!container) return { count: 0 };
@@ -181,6 +220,56 @@ export async function hydrateRecentFinishes(container, opts = {}) {
     console.warn('[Bookish:RecentFinishes] getRecentFinishes failed:', err.message);
     events = [];
   }
-  renderRecentFinishes(container, events, opts);
-  return { count: events.length };
+  let kudosOpts = opts.kudos;
+  if (kudosOpts === undefined) {
+    try {
+      kudosOpts = defaultKudosOptions(container);
+    } catch (err) {
+      console.warn('[Bookish:RecentFinishes] kudos unavailable:', err?.message || err);
+      kudosOpts = null;
+    }
+  }
+  renderRecentFinishes(container, events, { ...opts, kudos: kudosOpts });
+  const kudosSettled = kudosOpts && events.length
+    ? settleKudosHearts(container, events).catch(() => {})
+    : Promise.resolve();
+  return { count: events.length, kudosSettled };
+}
+
+function heartsFor(container, sharePub, workKey) {
+  return [...container.querySelectorAll('.kudos-heart')]
+    .filter(btn => btn.dataset.sharePub === sharePub && btn.dataset.workKey === workKey);
+}
+
+function defaultKudosOptions(container) {
+  if (!kudos.isKudosAvailable()) return null;
+  return {
+    isGiven: (event) => kudos.isKudosGiven(event.connection, event.book.work_key),
+    onToggle: (event, next) => {
+      const { connection } = event;
+      const workKey = event.book.work_key;
+      for (const btn of heartsFor(container, connection.share_pub, workKey)) setKudosHeartPressed(btn, next);
+      kudos.setKudos(connection, workKey, next).then((result) => {
+        // A deferred tap keeps its ♥ (retried later); only a settled publish
+        // or a rejected target changes what's shown.
+        if (result.ok) {
+          for (const btn of heartsFor(container, connection.share_pub, workKey)) setKudosHeartPressed(btn, result.on);
+        } else if (result.reason === 'invalid') {
+          for (const btn of heartsFor(container, connection.share_pub, workKey)) setKudosHeartPressed(btn, !next);
+        }
+      });
+    },
+  };
+}
+
+async function settleKudosHearts(container, events) {
+  const connections = new Map();
+  for (const ev of events) {
+    if (kudos.isReactable(ev)) connections.set(ev.connection.share_pub, ev.connection);
+  }
+  await Promise.allSettled([...connections.values()].map(conn => kudos.loadGivenKudos(conn)));
+  for (const btn of container.querySelectorAll('.kudos-heart')) {
+    const conn = connections.get(btn.dataset.sharePub);
+    if (conn) setKudosHeartPressed(btn, kudos.isKudosGiven(conn, btn.dataset.workKey));
+  }
 }

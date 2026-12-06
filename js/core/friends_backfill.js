@@ -30,6 +30,12 @@
 //
 // Privacy stays Bookish's call: we hand the SDK only public bookIds
 // (is_private !== true). The SDK never sees the privacy field.
+//
+// A backfill snapshot REPLACES the connection's whole outbound state, so any
+// kudos (#239) already published to that friend are captured first and
+// re-published on top of it.
+
+import { republishKudos } from './kudos.js';
 
 // localStorage key holding the JSON array of connection share_pubs we've
 // already reconciled. Bumping this string would force a one-time re-reconcile.
@@ -126,8 +132,18 @@ export async function reconcileConnectionShares(client, getPublicBookIds, opts =
       if (shared.length === 0) {
         // Seed never landed (handshake failure, or a connection that predates
         // this feature) — full backfill in one atomic snapshot.
+        const kudosKeys = typeof client.reactions?.listSharedWith === 'function'
+          ? await client.reactions.listSharedWith(conn)
+          : [];
         await client.books.shareManyTo(conn, publicIds);
         stats.seeded++;
+        if (kudosKeys.length) {
+          try {
+            await republishKudos(client, conn, kudosKeys);
+          } catch (err) {
+            onWarn('[Bookish:Backfill] kudos republish failed:', key, err?.message || err);
+          }
+        }
       }
       // Non-empty outbound: already seeded at handshake; forward books ride
       // share-on-save. We deliberately do NOT diff-and-repair per book.

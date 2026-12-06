@@ -19,6 +19,10 @@
 //     Invite button (#124 — the trigger is now always visible, so the
 //     drawer must handle the zero-friends case gracefully).
 //
+// Above Region A sits one quiet received-kudos line (#239) — "♥ Maya
+// appreciated your finish of …" — hidden by `.friends-kudos:empty` when no
+// friend has hearted one of the user's finishes.
+//
 // The drawer also exposes a small "Hide friends from header" link at the
 // bottom (#124). Tapping it sets a per-device preference, hides the glyph
 // immediately, shows a toast, and closes the drawer. Re-enable lives on
@@ -28,6 +32,7 @@
 // module owns drawer chrome + lifecycle + region rendering only.
 
 import * as friends from '../core/friends.js';
+import * as kudos from '../core/kudos.js';
 import { attachSwipeDismiss } from '../core/swipe_dismiss.js';
 import { pushOverlayState, popOverlayState } from '../core/overlay_history.js';
 import { renderFriendStrip, renderFriendStripSkeleton, displayNameForConnection } from './friend_strip.js';
@@ -37,12 +42,14 @@ import { openFriendOverflowMenu } from './friend_overflow_menu.js';
 import { openConfirmDialog } from './confirm_dialog.js';
 import { openPromptDialog } from './prompt_dialog.js';
 import { showStatusToast } from './status_helpers.js';
+import { renderReceivedKudos } from './kudos_ui.js';
 
 const OVERLAY_ID = 'friendsOverlay';
 const DRAWER_ID = 'friendsDrawer';
 const BACKDROP_ID = 'friendsBackdrop';
 const STRIP_HOST_ID = 'friendsStripHost';
 const EVENTS_HOST_ID = 'friendsEventsHost';
+const KUDOS_HOST_ID = 'friendsKudosHost';
 const BANNER_ID = 'friendsAllMutedBanner';
 const CLOSE_ID = 'friendsClose';
 const HIDE_LINK_ID = 'friendsHideFromHeader';
@@ -103,6 +110,7 @@ function ensureMarkup() {
       <div class="friends-all-muted-banner" id="${BANNER_ID}" hidden>
         You've muted everyone. Activity is hidden.
       </div>
+      <div class="friends-kudos" id="${KUDOS_HOST_ID}"></div>
       <div class="friends-events" id="${EVENTS_HOST_ID}"></div>
       <div class="friends-strip-host" id="${STRIP_HOST_ID}"></div>
       <div class="friends-drawer-footer">
@@ -127,6 +135,15 @@ function ensureMarkup() {
     refreshStrip().catch(err =>
       console.warn('[Bookish:FriendsDrawer] strip refresh on connections-changed failed:', err.message),
     );
+  });
+
+  // This session can't publish kudos after all (unmigrated passkey
+  // account) — drop every ♥ quietly rather than leave dead buttons.
+  window.addEventListener(kudos.KUDOS_UNAVAILABLE_EVENT, () => {
+    const drawer = document.getElementById(DRAWER_ID);
+    if (!drawer) return;
+    drawer.querySelectorAll('.kudos-heart').forEach(btn => btn.remove());
+    drawer.querySelectorAll('.recent-finish-item.has-kudos').forEach(item => item.classList.remove('has-kudos'));
   });
 }
 
@@ -215,6 +232,21 @@ async function refreshEvents() {
   if (!host) return;
   const { count } = await hydrateRecentFinishes(host);
   writeCachedCount(LAST_EVENTS_COUNT_KEY, count || 0);
+  // After the events hydrate: it has just synced each friend's share-log,
+  // so the received-kudos read is served from the SDK cache.
+  await refreshKudosLine();
+}
+
+async function refreshKudosLine() {
+  const host = document.getElementById(KUDOS_HOST_ID);
+  if (!host) return;
+  let line = null;
+  try {
+    line = await kudos.getReceivedKudosLine();
+  } catch (err) {
+    console.warn('[Bookish:FriendsDrawer] received kudos failed:', err?.message || err);
+  }
+  renderReceivedKudos(host, line);
 }
 
 /**
@@ -484,6 +516,8 @@ export async function openFriendsDrawer(opts = {}) {
   // shallow poll catches any handshake that completed since the last
   // heartbeat; the connections-changed listener repaints the strip.
   friends.pollForConnectionUpdates({ windows: 2 }).catch(() => { /* logged inside */ });
+  // Hearts that didn't land earlier (rate limit / offline) get another go.
+  kudos.flushPendingKudos().catch(() => { /* deferred again; retried next sync */ });
 
   // Keyboard: ESC + focus trap.
   _keydownHandler = trapFocusKeydown;

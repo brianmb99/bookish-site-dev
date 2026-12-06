@@ -6284,6 +6284,49 @@ body.modal-open{overscroll-behavior-y:contain;touch-action:pan-y}
 .recent-finish-sep{color:var(--color-text-muted)}
 .recent-finish-time{color:var(--color-text-muted)}
 
+/* --- Kudos (#239) --------------------------------------------------------
+   One quiet ♥ toggle beside each reactable recent finish, and one
+   received-kudos line above the list. No counts, no badges. The heart is a
+   sibling of the row button (buttons can't nest), so the item is the flex
+   row and the row button takes the remaining width. */
+.friends-drawer{--kudos-heart:#e8758f}
+.recent-finish-item{display:flex;align-items:center;gap:2px}
+.recent-finish-item .recent-finish-row{flex:1 1 auto;min-width:0}
+.kudos-heart{
+  flex-shrink:0;
+  width:44px;height:44px;
+  min-height:44px;
+  padding:0;
+  border:none;
+  border-radius:50%;
+  background:transparent;
+  color:var(--color-text-muted);
+  transition:color .15s ease,transform .15s ease;
+}
+.kudos-heart svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.kudos-heart:hover{color:var(--color-text-secondary);background:transparent}
+.kudos-heart:focus-visible{outline:2px solid var(--color-primary);outline-offset:-6px}
+.kudos-heart[aria-pressed="true"]{color:var(--kudos-heart)}
+.kudos-heart[aria-pressed="true"] svg{fill:currentColor}
+.kudos-heart:active{transform:scale(.88)}
+@media (prefers-reduced-motion:reduce){
+  .kudos-heart{transition:none}
+  .kudos-heart:active{transform:none}
+}
+
+.friends-kudos{flex-shrink:0}
+.friends-kudos:empty{display:none}
+.kudos-received{
+  margin:0 2px 12px;
+  font-size:.82rem;
+  line-height:1.4;
+  color:var(--color-text-secondary);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.kudos-received-heart{color:var(--kudos-heart)}
+.kudos-received-who{color:var(--color-text-primary);opacity:.82;font-weight:500}
+.kudos-received-title{color:var(--color-text-primary);font-weight:500}
+
 /* --- Friend's book detail modal (#125 — reused by #6 + #7) --------------
    Read-only modal showing a friend's copy of a book. Centered card on
    desktop; bottom sheet on mobile. Stacks above the drawer (z-index higher
