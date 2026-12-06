@@ -6295,6 +6295,49 @@ body.modal-open{overscroll-behavior-y:contain;touch-action:pan-y}
 .recent-finish-sep{color:var(--color-text-muted)}
 .recent-finish-time{color:var(--color-text-muted)}
 
+/* --- Kudos (#239) --------------------------------------------------------
+   One quiet ♥ toggle beside each reactable recent finish, and one
+   received-kudos line above the list. No counts, no badges. The heart is a
+   sibling of the row button (buttons can't nest), so the item is the flex
+   row and the row button takes the remaining width. */
+.friends-drawer{--kudos-heart:#e8758f}
+.recent-finish-item{display:flex;align-items:center;gap:2px}
+.recent-finish-item .recent-finish-row{flex:1 1 auto;min-width:0}
+.kudos-heart{
+  flex-shrink:0;
+  width:44px;height:44px;
+  min-height:44px;
+  padding:0;
+  border:none;
+  border-radius:50%;
+  background:transparent;
+  color:var(--color-text-muted);
+  transition:color .15s ease,transform .15s ease;
+}
+.kudos-heart svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.kudos-heart:hover{color:var(--color-text-secondary);background:transparent}
+.kudos-heart:focus-visible{outline:2px solid var(--color-primary);outline-offset:-6px}
+.kudos-heart[aria-pressed="true"]{color:var(--kudos-heart)}
+.kudos-heart[aria-pressed="true"] svg{fill:currentColor}
+.kudos-heart:active{transform:scale(.88)}
+@media (prefers-reduced-motion:reduce){
+  .kudos-heart{transition:none}
+  .kudos-heart:active{transform:none}
+}
+
+.friends-kudos{flex-shrink:0}
+.friends-kudos:empty{display:none}
+.kudos-received{
+  margin:0 2px 12px;
+  font-size:.82rem;
+  line-height:1.4;
+  color:var(--color-text-secondary);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.kudos-received-heart{color:var(--kudos-heart)}
+.kudos-received-who{color:var(--color-text-primary);opacity:.82;font-weight:500}
+.kudos-received-title{color:var(--color-text-primary);font-weight:500}
+
 /* --- Friend's book detail modal (#125 — reused by #6 + #7) --------------
    Read-only modal showing a friend's copy of a book. Centered card on
    desktop; bottom sheet on mobile. Stacks above the drawer (z-index higher
@@ -7316,6 +7359,15 @@ code {
 .collection-meta { color: var(--color-text-muted); font-size: 0.9rem; margin-bottom: 0.6rem; }
 .collection-actions { margin-bottom: 1rem; }
 
+/* Shown only when the browser blocked the "Open as page" tab. */
+.open-page-notice {
+  margin: -0.4rem 0 1rem;
+  font-size: 0.92rem;
+  color: var(--color-text-secondary);
+}
+.open-page-notice[hidden] { display: none; }
+.open-page-notice a { color: var(--color-primary-hover); text-decoration: underline; text-underline-offset: 2px; }
+
 /* Read-only filter. Static-safe: pure client-side substring match over the
  * already-decrypted records — no server, no index, no writes. */
 .shelf-filter {
@@ -7335,7 +7387,7 @@ code {
   white-space: nowrap;
 }
 
-/* Status section headings ("Currently reading" / "Finished" / "Want to read"),
+/* Status section headings ("Reading" / "Finished" / "Want to Read"),
  * mirroring how the Library groups its shelves. */
 .shelf-group { margin-bottom: 2rem; }
 .shelf-group-title {
@@ -16743,6 +16795,170 @@ function buildCardHTML(e, isWtrResult, opts = {}) {
       </div>`;
 }
 
+// tools/forever/src/library_page.ts
+var SHELF_GROUPS = [
+  { status: READING_STATUS.READING, title: "Reading" },
+  { status: READING_STATUS.READ, title: "Finished" },
+  { status: READING_STATUS.WANT_TO_READ, title: "Want to Read" }
+];
+function shelfSort(a, b) {
+  const da = typeof a.dateRead === "number" ? a.dateRead : 0;
+  const db = typeof b.dateRead === "number" ? b.dateRead : 0;
+  if (da !== db) return db - da;
+  return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
+}
+function groupBooks(books) {
+  return SHELF_GROUPS.map((g) => ({
+    title: g.title,
+    books: books.filter((b) => normalizeReadingStatus(b) === g.status).sort(shelfSort)
+  })).filter((g) => g.books.length > 0);
+}
+var IMAGE_MIME = /^image\/(?:jpeg|png|webp|gif|avif)$/;
+var BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+function coverDataUri(book) {
+  let data = book?.coverImage;
+  if (typeof data !== "string" || data.length === 0) return null;
+  let mime = typeof book.mimeType === "string" && book.mimeType ? book.mimeType.toLowerCase() : "image/jpeg";
+  const prefixed = /^data:([^;,]+);base64,/i.exec(data);
+  if (prefixed) {
+    mime = prefixed[1].toLowerCase();
+    data = data.slice(prefixed[0].length);
+  }
+  if (mime === "image/jpg") mime = "image/jpeg";
+  data = data.replace(/\s+/g, "");
+  if (!IMAGE_MIME.test(mime) || data.length % 4 === 1 || !BASE64.test(data)) return null;
+  return `data:${mime};base64,${data}`;
+}
+var FORMAT_LABELS = {
+  print: "Print",
+  ebook: "Ebook",
+  audio: "Audiobook",
+  audiobook: "Audiobook"
+};
+function metaLine(book) {
+  const parts = [];
+  const rs = normalizeReadingStatus(book);
+  let date = "";
+  if (rs === READING_STATUS.READING) {
+    const d = formatMonthYearDisplay(book.readingStartedAt || book.createdAt);
+    if (d) date = `Started ${d}`;
+  } else if (rs === READING_STATUS.WANT_TO_READ) {
+    const d = formatMonthYearDisplay(book.createdAt);
+    if (d) date = `Added ${d}`;
+  } else {
+    const d = formatMonthYearDisplay(book.dateRead);
+    if (d) date = `Finished ${d}`;
+  }
+  if (date) parts.push(escapeHtml(date));
+  const fmt = typeof book.format === "string" ? FORMAT_LABELS[book.format] : void 0;
+  if (fmt) parts.push(fmt);
+  const rating = Number(book.rating);
+  if (Number.isInteger(rating) && rating >= 1 && rating <= 5) {
+    parts.push(`<span class="stars" aria-label="Rated ${rating} out of 5">${"\u2605".repeat(rating)}</span>`);
+  }
+  return parts.join(" \xB7 ");
+}
+function renderBook(book) {
+  const title = escapeHtml(typeof book.title === "string" && book.title ? book.title : "Untitled");
+  const author = typeof book.author === "string" && book.author ? escapeHtml(book.author) : "";
+  const src = coverDataUri(book);
+  let cover;
+  if (src) {
+    const fit = book.coverFit === "cover" ? "cover" : "contain";
+    const transform = coverCropTransform(book.coverCrop);
+    const style = transform ? ` style="transform:${transform}"` : "";
+    cover = `<img src="${src}" alt="" class="fit-${fit}"${style} decoding="async">`;
+  } else {
+    cover = `<div class="gen" aria-hidden="true" style="background:${generatedCoverColor(book.title || "")}"><span class="gen-title">${title}</span>${author ? `<span class="gen-author">${author}</span>` : ""}</div>`;
+  }
+  const meta = metaLine(book);
+  return `<li class="book"><div class="cover">${cover}</div><p class="title">${title}</p>` + (author ? `<p class="author">${author}</p>` : "") + (meta ? `<p class="meta">${meta}</p>` : "") + `</li>`;
+}
+var CSS = `
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:#faf8f4;color:#1f1c18;font-family:Georgia,'Iowan Old Style','Palatino Linotype',Palatino,'Times New Roman',serif}
+main{max-width:1080px;margin:0 auto;padding:40px 24px 56px}
+.sans,.sub,.meta,.toolbar,footer{font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
+h1{font-size:2rem;font-weight:500;letter-spacing:-.01em;margin:0 0 6px}
+.sub{color:#6d665c;font-size:.92rem;margin:0}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:18px 0 0;font-size:.85rem;color:#6d665c}
+.toolbar button{font:inherit;font-weight:600;color:#fff;background:#3a332b;border:0;border-radius:6px;padding:9px 16px;cursor:pointer}
+.toolbar button:hover{background:#1f1c18}
+section{margin-top:36px}
+h2{font-size:1.3rem;font-weight:500;margin:0 0 18px;padding-bottom:8px;border-bottom:1px solid #e3ddd2;break-after:avoid;page-break-after:avoid}
+h2 .count{color:#958c7f;font-weight:400}
+.books{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:26px 20px}
+.book{break-inside:avoid;page-break-inside:avoid;min-width:0}
+.cover{position:relative;aspect-ratio:2/3;overflow:hidden;border-radius:3px;background:#ece7de;box-shadow:0 1px 2px rgba(31,28,24,.18),0 6px 14px rgba(31,28,24,.08)}
+.cover img{display:block;width:100%;height:100%;object-fit:contain;transform-origin:center center}
+.cover img.fit-cover{object-fit:cover}
+.gen{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:14% 12%;text-align:center;color:#f3ede2}
+.gen-title{font-size:.95rem;line-height:1.2}
+.gen-author{font-size:.72rem;opacity:.8}
+.gen,.title,.author{overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
+.title{font-size:.95rem;font-weight:600;line-height:1.25;margin:10px 0 2px}
+.author{font-size:.86rem;color:#4f483f;margin:0}
+.meta{font-size:.74rem;line-height:1.4;color:#7d7569;margin:5px 0 0}
+.stars{color:#a2701b;letter-spacing:1px}
+.empty{color:#6d665c}
+footer{margin-top:48px;padding-top:14px;border-top:1px solid #e3ddd2;font-size:.78rem;color:#958c7f}
+@media (max-width:520px){
+  main{padding:24px 16px 40px}
+  h1{font-size:1.55rem}
+  .books{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:20px 14px}
+  .gen-title{font-size:.8rem}
+}
+@page{margin:14mm 12mm}
+@media print{
+  body{background:#fff}
+  main{max-width:none;padding:0}
+  .no-print{display:none!important}
+  h1{font-size:20pt}
+  section{margin-top:22pt}
+  h2{font-size:14pt;margin-bottom:10pt}
+  .books{grid-template-columns:repeat(5,1fr);gap:14pt 10pt}
+  .cover{box-shadow:none;outline:.5pt solid #d6d0c5}
+  .cover,.gen{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .title{font-size:9pt;margin-top:5pt}
+  .author{font-size:8pt}
+  .meta{font-size:7pt}
+  footer{margin-top:24pt}
+}
+`;
+function renderLibraryPage(books, opts = {}) {
+  const generatedAt = opts.generatedAt ?? /* @__PURE__ */ new Date();
+  const when = new Intl.DateTimeFormat("en-US", { dateStyle: "long" }).format(generatedAt);
+  const groups = groupBooks(books);
+  const total = books.length;
+  const counts = groups.map((g) => `${g.title} ${g.books.length}`).join(" \xB7 ");
+  const sections = groups.map(
+    (g) => `<section><h2>${escapeHtml(g.title)} <span class="count">(${g.books.length})</span></h2><ul class="books">${g.books.map(renderBook).join("")}</ul></section>`
+  ).join("\n");
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Bookish library</title>
+<style>${CSS}</style>
+</head>
+<body>
+<main>
+<header>
+<h1>My Bookish library</h1>
+<p class="sub">${total} book${total === 1 ? "" : "s"}${counts ? ` \xB7 ${escapeHtml(counts)}` : ""}</p>
+<div class="toolbar no-print"><button type="button" onclick="window.print()">Print or save as PDF</button><span>To keep this page, save it with your browser's Save or Share menu. It works offline.</span></div>
+</header>
+${sections || '<p class="empty">No books.</p>'}
+<footer>Recovered and decrypted in your browser from your encrypted Bookish library on Arweave, ${escapeHtml(when)}.</footer>
+</main>
+</body>
+</html>
+`;
+}
+
 // tools/forever/src/page.ts
 var BOOKS_CSV_COLUMNS = [
   "title",
@@ -16856,6 +17072,30 @@ function downloadBlob(filename, mime, body) {
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1e3);
 }
+function openLibraryPage(books, notice, cache) {
+  if (!cache.url) {
+    const html = renderLibraryPage(books);
+    cache.url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+  }
+  const url = cache.url;
+  const win = window.open(url, "_blank");
+  notice.replaceChildren();
+  if (win) {
+    notice.hidden = true;
+    return;
+  }
+  const open = document.createElement("a");
+  open.href = url;
+  open.target = "_blank";
+  open.rel = "noopener";
+  open.textContent = "Open your library page";
+  const save = document.createElement("a");
+  save.href = url;
+  save.download = "bookish-library.html";
+  save.textContent = "save it as a file";
+  notice.append("Your browser blocked the new tab. ", open, " or ", save, ".");
+  notice.hidden = false;
+}
 function flattenForCSV(rows, preferredColumns) {
   if (rows.length === 0) return "";
   const headerSet = /* @__PURE__ */ new Set();
@@ -16883,45 +17123,6 @@ function flattenForCSV(rows, preferredColumns) {
     lines.push(ordered.map((h) => escape(r[h])).join(","));
   }
   return lines.join("\n");
-}
-function renderHTML(appId, collection, rows) {
-  const escapeHtml2 = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const tableRows = rows.map((r) => {
-    const cells = Object.entries(r).map(
-      ([k, v]) => `<tr><th>${escapeHtml2(k)}</th><td>${escapeHtml2(
-        typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? "")
-      )}</td></tr>`
-    ).join("");
-    return `<table>${cells}</table>`;
-  }).join("<hr>");
-  return `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>${escapeHtml2(appId)} \u2014 ${escapeHtml2(collection)}</title>
-<style>
-body { font-family: Georgia, 'Times New Roman', serif; max-width: 800px; margin: 2em auto; padding: 0 1em; color: #1a1a1a; }
-h1 { font-size: 1.4em; margin-bottom: 0.2em; }
-em { color: #555; }
-table { border-collapse: collapse; margin: 0.5em 0 1.2em; width: 100%; }
-th, td { border: 1px solid #ccc; padding: 0.4em 0.6em; text-align: left; vertical-align: top; }
-th { background: #f4f4f4; width: 30%; white-space: nowrap; }
-hr { border: 0; border-top: 1px solid #ddd; margin: 1.6em 0; }
-@media print { body { margin: 0; padding: 0.6em 0.8em; } }
-</style></head>
-<body>
-<h1>Bookish \u2014 ${escapeHtml2(collection)}</h1>
-<p><em>${rows.length} record${rows.length === 1 ? "" : "s"}, recovered from Arweave on ${(/* @__PURE__ */ new Date()).toISOString()}.</em></p>
-${tableRows}
-</body></html>`;
-}
-var SHELF_GROUPS = [
-  { status: READING_STATUS.READING, title: "Currently reading" },
-  { status: READING_STATUS.READ, title: "Finished" },
-  { status: READING_STATUS.WANT_TO_READ, title: "Want to read" }
-];
-function shelfSort(a, b) {
-  const da = typeof a.dateRead === "number" ? a.dateRead : 0;
-  const db = typeof b.dateRead === "number" ? b.dateRead : 0;
-  if (da !== db) return db - da;
-  return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
 }
 function buildShelfCard(book) {
   const card = document.createElement("div");
@@ -17017,6 +17218,14 @@ function renderResults(appId, results) {
     actions.className = "collection-actions";
     const rows = entries.map((e) => e.data);
     const csvColumns = collection === "books" ? BOOKS_CSV_COLUMNS : [];
+    const csvBtn = document.createElement("button");
+    csvBtn.type = "button";
+    csvBtn.textContent = "Download CSV";
+    csvBtn.disabled = entries.length === 0;
+    csvBtn.addEventListener("click", () => {
+      downloadBlob(`${appId}-${collection}.csv`, "text/csv", flattenForCSV(rows, csvColumns));
+    });
+    actions.appendChild(csvBtn);
     const jsonBtn = document.createElement("button");
     jsonBtn.type = "button";
     jsonBtn.textContent = "Download JSON";
@@ -17029,27 +17238,28 @@ function renderResults(appId, results) {
       );
     });
     actions.appendChild(jsonBtn);
-    const csvBtn = document.createElement("button");
-    csvBtn.type = "button";
-    csvBtn.textContent = "Download CSV";
-    csvBtn.disabled = entries.length === 0;
-    csvBtn.addEventListener("click", () => {
-      downloadBlob(`${appId}-${collection}.csv`, "text/csv", flattenForCSV(rows, csvColumns));
-    });
-    actions.appendChild(csvBtn);
-    const htmlBtn = document.createElement("button");
-    htmlBtn.type = "button";
-    htmlBtn.textContent = "Download printable HTML";
-    htmlBtn.disabled = entries.length === 0;
-    htmlBtn.addEventListener("click", () => {
-      downloadBlob(
-        `${appId}-${collection}.html`,
-        "text/html",
-        renderHTML(appId, collection, rows)
-      );
-    });
-    actions.appendChild(htmlBtn);
+    let notice = null;
+    if (collection === "books") {
+      const pageBtn = document.createElement("button");
+      pageBtn.type = "button";
+      pageBtn.id = "open-as-page";
+      pageBtn.textContent = "Open as page";
+      pageBtn.title = "Your shelf with covers in a new tab, ready to print or save";
+      pageBtn.disabled = entries.length === 0;
+      notice = document.createElement("p");
+      notice.id = "open-as-page-notice";
+      notice.className = "open-page-notice";
+      notice.setAttribute("role", "status");
+      notice.hidden = true;
+      const pageNotice = notice;
+      const cache = {};
+      pageBtn.addEventListener("click", () => {
+        openLibraryPage(rows, pageNotice, cache);
+      });
+      actions.appendChild(pageBtn);
+    }
     block.appendChild(actions);
+    if (notice) block.appendChild(notice);
     if (entries.length > 0) {
       if (collection === "books") {
         renderBooksShelf(block, entries.map((e) => e.data));

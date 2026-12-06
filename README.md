@@ -11,5 +11,5 @@ Source code, tests, tools, and private utilities live in a separate private repo
 Do not edit files here directly; changes will be overwritten on next publish.
 Production releases promote this repo's main branch with .github/workflows/release.yml.
 
-Version: v0.2.452 (SW v545) from bookish ee843c0
-Last publish: 2026-12-06 21:04:39 +0000
+Version: v0.2.453 (SW v546) from bookish 4710738
+Last publish: 2026-12-06 21:09:22 +0000
