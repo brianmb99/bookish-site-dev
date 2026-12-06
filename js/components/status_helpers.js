@@ -70,7 +70,7 @@ export function showMarkAsReadUndoToast(options = {}) {
   const toast = createToast({
     className: 'toast status-toast status-toast-with-action',
     role: 'status',
-    html: '<span class="toast-message">Marked as read</span><button type="button" class="toast-undo-btn">Undo</button>',
+    html: '<span class="toast-message">Marked as finished</span><button type="button" class="toast-undo-btn">Undo</button>',
     documentRef: options.document,
   });
 

@@ -7,6 +7,8 @@ import { getAccountStatus } from './account_ui.js';
 import { resizeImageToBase64 } from './core/image_utils.js';
 import { BookRepository, READING_STATUS, normalizeReadingStatus } from './core/book_repository.js';
 import { coverFitMode } from './core/search_core.js';
+import { fetchAndValidateCover } from './core/cover_pipeline.js';
+import { buildQuickAddPayload, findShelfMatch, quickAddCoverUrl } from './core/quick_add.js';
 import { buildDisplayList, getYearList, getNearestPopulatedYear } from './core/shelf_filter.js';
 import { deriveBookId, dateStringToMsNoonUtc, msToDateInputUtc, formatDateReadDisplay, formatMonthYearDisplay } from './core/id_core.js';
 import { pushOverlayState, popOverlayState, consumeSuppressFlag, isStandalone } from './core/overlay_history.js';
@@ -762,7 +764,7 @@ function _hasRequiredTitle(){
 
 function _addCommitLabel(status){
   if(status === READING_STATUS.READING) return 'Add as Reading';
-  if(status === READING_STATUS.READ) return 'Add as Read';
+  if(status === READING_STATUS.READ) return 'Add as Finished';
   return 'Add to Want to Read';
 }
 
@@ -853,7 +855,7 @@ function applyIntentUI(intent){
 const STATUS_MICROCOPY = {
   [READING_STATUS.WANT_TO_READ]: 'Moved to Want to Read',
   [READING_STATUS.READING]: 'Moved to Reading',
-  [READING_STATUS.READ]: 'Marked as Read'
+  [READING_STATUS.READ]: 'Marked as Finished'
 };
 function _showStatusMicrocopy(status){
   if(!statusMicrocopyEl) return;
@@ -2014,6 +2016,39 @@ async function handleStripeReturn(){
   // will pick up the new status from the next fetch cycle.
 }
 
+// Fetched before the create so the book is written once, cover included —
+// a create-then-update would put a second permanent revision on Arweave.
+async function fetchQuickAddCover(meta){
+  const urls = [...new Set([quickAddCoverUrl(meta), meta.coverUrl].filter(Boolean))];
+  for(const url of urls){
+    const cover = await fetchAndValidateCover(url, meta.source || 'omnibox', { resizeFn: resizeImageToBase64 });
+    if(cover) return { base64: cover.base64, mime: cover.mime, fit: coverFitMode(cover.width, cover.height) };
+  }
+  return null;
+}
+
+// One-tap add from an omnibox result row (#45). Goes through the same
+// createServerless → BookRepository.create path as the add-book modal.
+async function quickAddFromOmnibox(meta){
+  if(!bookRepo || findShelfMatch(meta, entries)) return;
+  haptic();
+  const cover = await fetchQuickAddCover(meta);
+  // The shelf may have changed during the cover fetch (sync, another tab).
+  if(findShelfMatch(meta, entries)) return;
+  const payload = buildQuickAddPayload(meta, cover);
+  if(!payload.title) return;
+  try {
+    const result = await createServerless(payload);
+    if(!result) return;
+    showStatusToast(result.isDuplicate
+      ? `${payload.title} is already on your shelf`
+      : `Added ${payload.title} to Want to Read`);
+  } catch {
+    appError='Couldn\u2019t save to cloud. Your book is safe locally.';
+    uiStatusManager.refresh();
+  }
+}
+
 function openOmniboxApiResult(meta){
   openModal(null, READING_STATUS.WANT_TO_READ);
 
@@ -2093,6 +2128,7 @@ const omniboxController = createOmniboxController({
   onSubscribeAction: () => startSubscribeCheckout(),
   onOpenShelfEntry: (entry) => openModal(entry),
   onOpenApiResult: openOmniboxApiResult,
+  onQuickAdd: quickAddFromOmnibox,
   onManualAdd: openOmniboxManualAdd,
   getMatchingFriendBookEntries: friendsGetMatchingFriendBookEntries,
   openFriendBookDetail,
@@ -2691,10 +2727,11 @@ async function createServerless(payload) {
     uiStatusManager.refresh();
     const el = cardsEl.querySelector('[data-txid="' + (result.entry.txid || result.entry.id) + '"]');
     if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('pulse'); setTimeout(() => el.classList.remove('pulse'), 1500); }
-    return;
+    return result;
   }
   if (entries.length === 1) { showCelebrationToast(); }
   if (entries.length === 3) showAccountNudge();
+  return result;
 }
 
 async function editServerless(priorTxid, payload) {
@@ -2917,6 +2954,7 @@ async function initCacheLayer(){
       entries = repoEntries;
       orderEntries();
       render();
+      omniboxController.refreshQuickAddButtons();
       uiStatusManager.refresh();
       storageProtection.refresh();
       showAccountNudge();

@@ -1049,6 +1049,19 @@ html:not(.is-signed-in) #friendsHeaderBtn{display:none}
   box-shadow:none!important;
 }
 .omnibox-result-add:hover{background:var(--color-bg-surface);border-color:var(--color-border-default);color:var(--color-text-primary)}
+.omnibox-quick-add{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:34px;min-height:34px!important;
+  padding:0 8px;
+  font-size:1.05rem;font-weight:500;line-height:1;
+}
+.omnibox-quick-add[data-state="pending"]{opacity:.5;cursor:progress}
+.omnibox-quick-add[data-state="added"]{
+  background:transparent;border-color:transparent;
+  color:var(--color-accent);cursor:default;
+}
+.omnibox-quick-add[data-state="pending"]:hover{background:rgba(15,17,20,.24);border-color:var(--color-border-subtle);color:var(--color-text-secondary)}
+.omnibox-quick-add[data-state="added"]:hover{background:transparent;border-color:transparent;color:var(--color-accent)}
 .omnibox-manual-add{
   display:flex;
   align-items:center;

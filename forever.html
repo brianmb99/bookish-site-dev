@@ -7285,7 +7285,7 @@ code {
   white-space: nowrap;
 }
 
-/* Status section headings ("Currently reading" / "Read" / "Want to read"),
+/* Status section headings ("Currently reading" / "Finished" / "Want to read"),
  * mirroring how the Library groups its shelves. */
 .shelf-group { margin-bottom: 2rem; }
 .shelf-group-title {
@@ -16618,7 +16618,7 @@ function buildCardDetails(e, shelfContext, opts = {}) {
   if (dateText) parts.push(`<span class="card-date">${escapeHtml(dateText)}</span>`);
   if (shelfContext === "reading") {
     const cardKey = e.txid || e.id || "";
-    const markBtn = showActions && cardKey ? `<span role="button" tabindex="0" class="card-mark-read" data-mark-read-key="${escapeHtml(cardKey)}" title="Mark as read" aria-label="Mark as read">\u2713</span>` : "";
+    const markBtn = showActions && cardKey ? `<span role="button" tabindex="0" class="card-mark-read" data-mark-read-key="${escapeHtml(cardKey)}" title="Mark as finished" aria-label="Mark as finished">\u2713</span>` : "";
     parts.push(`<span class="card-reading-status" aria-label="Currently reading">Reading${markBtn}</span>`);
   }
   if (e.rating && e.rating >= 1 && e.rating <= 5) {
@@ -16857,7 +16857,7 @@ ${tableRows}
 }
 var SHELF_GROUPS = [
   { status: READING_STATUS.READING, title: "Currently reading" },
-  { status: READING_STATUS.READ, title: "Read" },
+  { status: READING_STATUS.READ, title: "Finished" },
   { status: READING_STATUS.WANT_TO_READ, title: "Want to read" }
 ];
 function shelfSort(a, b) {

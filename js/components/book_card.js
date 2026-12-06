@@ -99,7 +99,7 @@ export function buildCardDetails(e, shelfContext, opts = {}) {
     // edge on the right of the invisible click box even after aggressive
     // CSS resets. A span has zero native chrome to fight.
     const markBtn = (showActions && cardKey)
-      ? `<span role="button" tabindex="0" class="card-mark-read" data-mark-read-key="${escapeHtml(cardKey)}" title="Mark as read" aria-label="Mark as read">✓</span>`
+      ? `<span role="button" tabindex="0" class="card-mark-read" data-mark-read-key="${escapeHtml(cardKey)}" title="Mark as finished" aria-label="Mark as finished">✓</span>`
       : '';
     parts.push(`<span class="card-reading-status" aria-label="Currently reading">Reading${markBtn}</span>`);
   }

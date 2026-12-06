@@ -3,6 +3,7 @@ import { normalizeOLDoc, normalizeItunesItem, mergeOmniboxResults } from '../cor
 import { escapeHtml, generatedCoverColor } from './book_card.js';
 import { renderPipOverlay } from './friend_pip.js';
 import { coverCropStyleAttr } from '../core/cover_crop.js';
+import { findShelfMatch } from '../core/quick_add.js';
 
 const EMPTY_LIBRARY_PLACEHOLDER = 'Add your first book';
 const DEFAULT_PLACEHOLDER = 'Find or add a book';
@@ -66,7 +67,7 @@ export function renderOmniboxShelfResults({
     const rs = normalizeReadingStatus?.(entry);
     let statusLabel = '';
     let statusClass = '';
-    if (rs === readingStatus?.READ) { statusLabel = 'Read'; statusClass = 'status-read'; }
+    if (rs === readingStatus?.READ) { statusLabel = 'Finished'; statusClass = 'status-read'; }
     else if (rs === readingStatus?.READING) { statusLabel = 'Reading'; statusClass = 'status-reading'; }
     else if (rs === readingStatus?.WANT_TO_READ) { statusLabel = 'Want to Read'; statusClass = 'status-wtr'; }
     const coverHtml = coverDataUrl
@@ -95,7 +96,32 @@ export function renderOmniboxApiSkeletons({ addSection, addResults }) {
   </div>`).join('');
 }
 
-export function renderOmniboxApiResults({ results = [], refs = {}, emptyMessage = '', onAfterRender = () => {} }) {
+// Quick-add button states (#45): 'idle' (+), 'pending' (save in flight),
+// 'added' (already on the shelf; no duplicate add).
+export function quickAddButtonLabel(title, state) {
+  if (state === 'added') return title ? `${title} is already on your shelf` : 'Already on your shelf';
+  if (state === 'pending') return title ? `Adding ${title} to Want to Read` : 'Adding to Want to Read';
+  return title ? `Add ${title} to Want to Read` : 'Add to Want to Read';
+}
+
+function quickAddGlyph(state) {
+  return state === 'added' ? '\u2713' : '+';
+}
+
+export function applyQuickAddButtonState(row, state) {
+  const btn = row?.querySelector?.('[data-quick-add]');
+  if (!btn) return;
+  const title = btn.dataset.title || '';
+  btn.dataset.state = state;
+  btn.disabled = state !== 'idle';
+  btn.textContent = quickAddGlyph(state);
+  btn.setAttribute('aria-label', quickAddButtonLabel(title, state));
+  if (state === 'pending') btn.setAttribute('aria-busy', 'true');
+  else btn.removeAttribute('aria-busy');
+  row.classList.toggle('omnibox-result-added', state === 'added');
+}
+
+export function renderOmniboxApiResults({ results = [], refs = {}, emptyMessage = '', onAfterRender = () => {}, getQuickAddState = () => 'idle' }) {
   const { addResults } = refs;
   if (!addResults) return;
   if (!results.length) {
@@ -111,16 +137,19 @@ export function renderOmniboxApiResults({ results = [], refs = {}, emptyMessage 
     const meta = [result.year, result.publisher, result.duration].filter(Boolean).join(' \u00B7 ');
     const workKey = (result.work_key && typeof result.work_key === 'string') ? result.work_key : '';
     const wkAttr = workKey ? ` data-work-key="${escapeHtml(workKey)}"` : '';
-    const addLabel = result.title ? `Add ${result.title}` : 'Add book';
     const payload = encodeURIComponent(JSON.stringify(result));
-    return `<div class="omnibox-result" data-add-json="${payload}"${wkAttr}>
+    const state = getQuickAddState(result);
+    const title = result.title || '';
+    const busyAttr = state === 'pending' ? ' aria-busy="true"' : '';
+    const disabledAttr = state === 'idle' ? '' : ' disabled';
+    return `<div class="omnibox-result${state === 'added' ? ' omnibox-result-added' : ''}" data-add-json="${payload}"${wkAttr}>
       <div class="omnibox-result-cover">${coverHtml}</div>
       <div class="omnibox-result-info">
-        <div class="omnibox-result-title">${escapeHtml(result.title || '')}</div>
+        <div class="omnibox-result-title">${escapeHtml(title)}</div>
         <div class="omnibox-result-author">${escapeHtml(result.author || '')}</div>
         ${meta ? `<div class="omnibox-result-meta">${escapeHtml(meta)}</div>` : ''}
       </div>
-      <button type="button" class="omnibox-result-add" aria-label="${escapeHtml(addLabel)}">Add</button>
+      <button type="button" class="omnibox-result-add omnibox-quick-add" data-quick-add data-state="${state}" data-title="${escapeHtml(title)}" aria-label="${escapeHtml(quickAddButtonLabel(title, state))}"${busyAttr}${disabledAttr}>${quickAddGlyph(state)}</button>
     </div>`;
   }).join('');
   onAfterRender();
@@ -182,6 +211,7 @@ export function createOmniboxController({
   onSubscribeAction = () => {},
   onOpenShelfEntry = () => {},
   onOpenApiResult = () => {},
+  onQuickAdd = () => {},
   onManualAdd = () => {},
   getMatchingFriendBookEntries,
   openFriendBookDetail,
@@ -432,7 +462,51 @@ export function createOmniboxController({
       refs,
       emptyMessage,
       onAfterRender: attachResultPips,
+      getQuickAddState,
     });
+  }
+
+  // Results being saved right now. A book counts as pending for every row
+  // that matches it, so a second tap — on the same row, a re-rendered row,
+  // or another source's row for the same book — can't start a second save.
+  const pendingQuickAdds = new Set();
+
+  function getQuickAddState(result) {
+    if (findShelfMatch(result, getEntries())) return 'added';
+    if (findShelfMatch(result, [...pendingQuickAdds])) return 'pending';
+    return 'idle';
+  }
+
+  function refreshQuickAddButtons() {
+    const rows = refs.addResults?.querySelectorAll?.('.omnibox-result[data-add-json]') || [];
+    for (const row of rows) {
+      try {
+        const result = JSON.parse(decodeURIComponent(row.dataset.addJson));
+        applyQuickAddButtonState(row, getQuickAddState(result));
+      } catch (err) {
+        onWarn('[Bookish] omnibox quick-add state refresh failed:', err?.message || err);
+      }
+    }
+  }
+
+  function startQuickAdd(result) {
+    if (isAddBlocked()) {
+      renderSubscribePrompt();
+      return null;
+    }
+    if (getQuickAddState(result) !== 'idle') {
+      refreshQuickAddButtons();
+      return null;
+    }
+    pendingQuickAdds.add(result);
+    refreshQuickAddButtons();
+    return Promise.resolve()
+      .then(() => onQuickAdd(result))
+      .catch(err => onWarn('[Bookish] omnibox quick-add failed:', err?.message || err))
+      .finally(() => {
+        pendingQuickAdds.delete(result);
+        refreshQuickAddButtons();
+      });
   }
 
   function attachResultPips() {
@@ -535,6 +609,20 @@ export function createOmniboxController({
       return;
     }
 
+    const quickAddBtn = event.target.closest('[data-quick-add]');
+    if (quickAddBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (quickAddBtn.disabled) return;
+      const row = quickAddBtn.closest('[data-add-json]');
+      try {
+        startQuickAdd(JSON.parse(decodeURIComponent(row.dataset.addJson)));
+      } catch (err) {
+        onWarn('[Bookish] omnibox quick-add failed:', err?.message || err);
+      }
+      return;
+    }
+
     const shelfRow = event.target.closest('[data-shelf-key]');
     if (shelfRow) {
       const key = shelfRow.dataset.shelfKey;
@@ -619,6 +707,8 @@ export function createOmniboxController({
     renderShelfResults,
     renderApiSkeletons,
     renderApiResults,
+    refreshQuickAddButtons,
+    startQuickAdd,
     attachResultPips,
     searchApis,
     openSearchTakeover,
