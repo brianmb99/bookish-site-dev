@@ -29,6 +29,17 @@ export function popOverlayState() {
 }
 
 /**
+ * Pop the history states of several overlays closed at once (the header logo
+ * going home) in one step, so only one popstate fires and it is suppressed.
+ */
+export function popOverlayStates(count) {
+  if (isStandalone && count > 0) {
+    _suppressPopstate = true;
+    history.go(-count);
+  }
+}
+
+/**
  * Check and consume the suppress flag. Used by the popstate listener
  * to distinguish programmatic history.back() from user back-button presses.
  * Returns true if the popstate should be ignored.

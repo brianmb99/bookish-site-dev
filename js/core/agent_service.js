@@ -2,7 +2,7 @@
 //
 // Binds the DOM-free AgentIngest engine to the signed-in Tarn client, the
 // BookRepository, covers and friend sharing; exposes key management for
-// Settings → Agents. One engine per signed-in account; sign-out drops it.
+// Account → Agents. One engine per signed-in account; sign-out drops it.
 
 import { AgentIngest } from './agent_ingest.js';
 import { createWritePacer } from './agent_pacer.js';
@@ -203,7 +203,7 @@ export function createAgentService({ tarnService, getBookRepo, getPublicBookIds,
       return session ? addedByFor(session.engine.importsSnapshot(), bookId, live) : null;
     },
 
-    // ============ Keys (Settings → Agents) ============
+    // ============ Keys (Account → Agents) ============
 
     /** Keys merged from Tarn's grant list and Bookish's agent-keys records. */
     async listKeys() {
@@ -223,12 +223,13 @@ export function createAgentService({ tarnService, getBookRepo, getPublicBookIds,
           grantId: g.grant_id,
           label: k?.label || g.label || 'Agent',
           holdForReview: !!k?.holdForReview,
-          createdAt: g.created_at ?? k?.createdAt ?? null,
+          // Tarn timestamps are Unix seconds; the app's are milliseconds.
+          createdAt: k?.createdAt ?? (g.created_at != null ? g.created_at * 1000 : null),
           revoked: !!g.revoked_at,
           waiting: g.waiting ?? 0,
           itemsToday: g.items_today ?? 0,
           itemsUsed: g.items_used ?? 0,
-          lastUsedAt: g.last_used_at ?? null,
+          lastUsedAt: g.last_used_at != null ? g.last_used_at * 1000 : null,
           hasLocalKey: g.has_local_key !== false,
           ...keyStats(records, live, g.grant_id),
         };

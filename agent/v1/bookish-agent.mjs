@@ -26,6 +26,7 @@ import { pathToFileURL } from 'node:url';
 export const VERSION = '1.0.0';
 export const APP = 'bookish';
 export const DEFAULT_API = 'https://api.tarn.dev';
+export const DEFAULT_SITE = 'https://getbookish.app';
 export const DEFAULT_OPENLIBRARY = 'https://openlibrary.org';
 export const USER_AGENT = `bookish-agent/${VERSION} (https://getbookish.app/agents; ops@getbookish.app)`;
 export const KEY_ENV = 'BOOKISH_AGENT_KEY';
@@ -49,7 +50,10 @@ const STATUS_ALIASES = {
   read: 'read', finished: 'read', done: 'read', completed: 'read',
 };
 
-const HELP = `bookish-agent ${VERSION} — add books to a Bookish library
+/** --help text. `site` is the docs origin (BOOKISH_AGENT_SITE), trailing slashes stripped. */
+export function helpText(site = DEFAULT_SITE) {
+  const base = String(site || DEFAULT_SITE).trim().replace(/\/+$/, '') || DEFAULT_SITE;
+  return `bookish-agent ${VERSION} — add books to a Bookish library
 
 Usage:
   node bookish-agent.mjs add <file.json | ->  [--dry-run] [--from N] [--json]
@@ -60,8 +64,10 @@ It is never accepted as an argument.
 
 Input: a JSON array of books, or { "submission_id", "source": { "name", "ref" }, "books": [...] }.
 Book fields: title (required), author, isbn13, work_key, cover_id, format,
-readingStatus (want_to_read | reading | read), dateRead, readingStartedAt
+reading_status (want_to_read | reading | read), date_read, reading_started_at
 (YYYY-MM-DD), rating (1-5), notes, tags, owned, item_id.
+CamelCase spellings (readingStatus, dateRead, readingStartedAt, workKey,
+coverId, itemId, submissionId) are also accepted.
 
 Options:
   --dry-run   look books up and print the report without submitting
@@ -69,11 +75,17 @@ Options:
   --json      print the report as JSON
   --help, --version
 
+Environment:
+  BOOKISH_AGENT_KEY   the agent key (or ~/.config/bookish/agent-key)
+  BOOKISH_AGENT_API   Tarn API base (default ${DEFAULT_API})
+  BOOKISH_AGENT_SITE  site linked from --help (default ${DEFAULT_SITE})
+
 Exit codes: 0 ok, 1 bad input or usage, 2 key missing/wrong/revoked,
 3 a limit was reached (the report gives the --from value to resume with),
 4 network or server error.
 
-Details: https://getbookish.app/agents`;
+Details: ${base}/agents`;
+}
 
 // ============ base64url ============
 
@@ -275,6 +287,13 @@ export function normalizeCoverId(value) {
   return Number.isSafeInteger(n) && n > 0 && n <= 2147483647 ? n : null;
 }
 
+/** Prefer snake_case when both spellings are set. Null and '' count as unset. */
+function pickField(raw, snake, camel) {
+  if (raw[snake] != null && raw[snake] !== '') return raw[snake];
+  if (raw[camel] != null && raw[camel] !== '') return raw[camel];
+  return undefined;
+}
+
 function validDate(value) {
   if (typeof value !== 'string') return false;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
@@ -306,13 +325,15 @@ export function validateBook(raw) {
     if (isbn) book.isbn13 = isbn;
     else warnings.push('invalid ISBN, dropped');
   }
-  if (raw.work_key != null && raw.work_key !== '') {
-    const wk = normalizeWorkKey(raw.work_key);
+  const workKey = pickField(raw, 'work_key', 'workKey');
+  if (workKey !== undefined) {
+    const wk = normalizeWorkKey(workKey);
     if (wk) book.work_key = wk;
     else warnings.push('invalid work_key, dropped');
   }
-  if (raw.cover_id != null && raw.cover_id !== '') {
-    const cid = normalizeCoverId(raw.cover_id);
+  const coverId = pickField(raw, 'cover_id', 'coverId');
+  if (coverId !== undefined) {
+    const cid = normalizeCoverId(coverId);
     if (cid) book.cover_id = cid;
     else warnings.push('invalid cover_id, dropped');
   }
@@ -322,18 +343,20 @@ export function validateBook(raw) {
     else warnings.push(`unknown format "${raw.format}", using print`);
   }
   let status = 'want_to_read';
-  if (raw.readingStatus != null && raw.readingStatus !== '') {
-    const s = STATUS_ALIASES[String(raw.readingStatus).trim().toLowerCase()];
+  const statusRaw = pickField(raw, 'reading_status', 'readingStatus');
+  if (statusRaw !== undefined) {
+    const s = STATUS_ALIASES[String(statusRaw).trim().toLowerCase()];
     if (s) status = s;
-    else warnings.push(`unknown readingStatus "${raw.readingStatus}", using want_to_read`);
+    else warnings.push(`unknown reading_status "${statusRaw}", using want_to_read`);
   }
   book.readingStatus = status;
-  for (const field of ['dateRead', 'readingStartedAt']) {
-    if (raw[field] == null || raw[field] === '') continue;
-    if (!validDate(raw[field])) { warnings.push(`${field} must be YYYY-MM-DD, dropped`); continue; }
-    if (field === 'dateRead' && status !== 'read') { warnings.push('dateRead only applies to read books, dropped'); continue; }
-    if (field === 'readingStartedAt' && status === 'want_to_read') { warnings.push('readingStartedAt ignored for want_to_read'); continue; }
-    book[field] = raw[field].trim();
+  for (const [snake, wire] of [['date_read', 'dateRead'], ['reading_started_at', 'readingStartedAt']]) {
+    const value = pickField(raw, snake, wire);
+    if (value === undefined) continue;
+    if (!validDate(value)) { warnings.push(`${snake} must be YYYY-MM-DD, dropped`); continue; }
+    if (snake === 'date_read' && status !== 'read') { warnings.push('date_read only applies to read books, dropped'); continue; }
+    if (snake === 'reading_started_at' && status === 'want_to_read') { warnings.push('reading_started_at ignored for want_to_read'); continue; }
+    book[wire] = value.trim();
   }
   if (raw.rating != null && raw.rating !== '' && raw.rating !== 0) {
     const r = typeof raw.rating === 'string' && /^[1-5]$/.test(raw.rating.trim()) ? Number(raw.rating) : raw.rating;
@@ -366,19 +389,23 @@ export function validateBook(raw) {
     else warnings.push('owned must be true or false, dropped');
   }
   const out = { ok: true, book, warnings };
-  if (raw.item_id != null && raw.item_id !== '') out.itemId = String(raw.item_id);
+  const itemId = pickField(raw, 'item_id', 'itemId');
+  if (itemId !== undefined) out.itemId = String(itemId);
   return out;
 }
 
-/** Accepts an array of books or { submission_id, source, books }. */
+/** Accepts an array of books or { submission_id, source, books }. `submissionId` is accepted too. */
 export function normalizeInput(parsed) {
   const wrapper = Array.isArray(parsed) ? { books: parsed } : parsed;
   if (!wrapper || typeof wrapper !== 'object' || !Array.isArray(wrapper.books)) {
     throw new UsageError('input must be a JSON array of books, or an object with a "books" array');
   }
   const out = { books: wrapper.books };
-  const sid = cleanLine(wrapper.submission_id);
-  if (sid && sid.length <= LIMITS.submissionId) out.submissionId = sid;
+  const sidRaw = pickField(wrapper, 'submission_id', 'submissionId');
+  if (sidRaw !== undefined) {
+    const sid = cleanLine(sidRaw);
+    if (sid && sid.length <= LIMITS.submissionId) out.submissionId = sid;
+  }
   if (wrapper.source && typeof wrapper.source === 'object') {
     const name = cleanLine(wrapper.source.name);
     const ref = cleanLine(wrapper.source.ref);
@@ -576,7 +603,7 @@ export function exhaustedCap(remaining) {
 export function describeCap(cap, retryAfterSeconds) {
   switch (cap) {
     case 'lifetime':
-      return 'This agent key has added its lifetime maximum of 10,000 books. Ask the user to create a new key in Bookish (Settings → Agents).';
+      return 'This agent key has added its lifetime maximum of 10,000 books. Ask the user to create a new key in Bookish (Account → Agents).';
     case 'daily': {
       const hours = retryAfterSeconds ? Math.ceil(retryAfterSeconds / 3600) : null;
       return `This agent key has reached its limit of 3,000 books per day. It resets at 00:00 UTC${hours ? ` (in about ${hours} hour${hours === 1 ? '' : 's'})` : ''}.`;
@@ -616,7 +643,7 @@ function keyFailure(out, message, json, io, extra = {}) {
 function loadKey(deps) {
   const { key: raw, source } = readAgentKey(deps);
   if (!raw) {
-    throw new AgentKeyError(`no agent key found. Set $${KEY_ENV}, or save the key to ~/.config/bookish/agent-key. The user creates one in Bookish under Settings → Agents.`);
+    throw new AgentKeyError(`no agent key found. Set $${KEY_ENV}, or save the key to ~/.config/bookish/agent-key. The user creates one in Bookish under Account → Agents.`);
   }
   const key = parseAgentKey(raw);
   if (key.app !== APP) throw new AgentKeyError(`this key is for "${key.app}", not Bookish`);
@@ -626,7 +653,7 @@ function loadKey(deps) {
 function submitFailure(err) {
   if (err instanceof SubmitError) {
     if (err.status === 401 || err.status === 403) {
-      return { code: EXIT.KEY, message: 'the agent key was rejected: it is wrong or has been revoked. Ask the user for a new key from Bookish (Settings → Agents).' };
+      return { code: EXIT.KEY, message: 'the agent key was rejected: it is wrong or has been revoked. Ask the user for a new key from Bookish (Account → Agents).' };
     }
     if (err.status === 429 && !err.body?.cap) {
       const wait = Number(err.body?.retry_after);
@@ -680,7 +707,7 @@ export async function runStatus(opts, deps) {
   }
   out.line('Agent key: active');
   out.line(`Books left: ${remaining.lifetime} in total, ${remaining.daily} today (resets 00:00 UTC)`);
-  out.line(`Room to wait for Bookish: ${Math.min(remaining.waiting, remaining.account_waiting)} more books`);
+  out.line(`Room for books waiting for Bookish to open: ${remaining.waiting} more from this key, ${remaining.account_waiting} more across all of this account's keys`);
   out.line(`Open Library: ${openLibrary}`);
   return EXIT.OK;
 }
@@ -874,14 +901,15 @@ export async function main(argv, deps = {}) {
     io.stderr.write(`Error: bookish-agent needs Node 18 or newer (this is ${deps.nodeVersion || process.versions.node}).\n`);
     return EXIT.INPUT;
   }
+  const site = env.BOOKISH_AGENT_SITE;
   let opts;
   try {
     opts = parseArgs(argv);
   } catch (err) {
-    io.stderr.write(`Error: ${err.message}\n\n${HELP}\n`);
+    io.stderr.write(`Error: ${err.message}\n\n${helpText(site)}\n`);
     return EXIT.INPUT;
   }
-  if (opts.help) { io.stdout.write(`${HELP}\n`); return EXIT.OK; }
+  if (opts.help) { io.stdout.write(`${helpText(site)}\n`); return EXIT.OK; }
   if (opts.version) { io.stdout.write(`${VERSION}\n`); return EXIT.OK; }
 
   const fetchImpl = deps.fetch || globalThis.fetch;

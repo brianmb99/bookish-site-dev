@@ -238,7 +238,8 @@ function setupAccountModalListeners() {
   if (!modal) return;
 
   const closeBtn = document.getElementById('accountModalClose');
-  if (closeBtn) closeBtn.addEventListener('click', closeAccountModal);
+  // Wrapped so the click event isn't taken as `fromPopstate`.
+  if (closeBtn) closeBtn.addEventListener('click', () => closeAccountModal());
 
   modal.addEventListener('click', (e) => {
     if (e.target === modal && modal.dataset.allowClose === 'true') {
@@ -526,7 +527,7 @@ function showAgentsView(content, initialGrantId) {
   });
 }
 
-/** Open Settings → Agents, optionally on one key (the review notice). */
+/** Open Account → Agents, optionally on one key (the review notice). */
 export function openAgentsView(grantId) {
   if (!tarnService.isLoggedIn()) return;
   openAccountModal();

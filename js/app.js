@@ -3,7 +3,7 @@
 import { initSyncManager, startSync, stopSync, getSyncStatusForUI, triggerSyncNow, markDirty } from './sync_manager.js';
 import * as tarnService from './core/tarn_service.js';
 import uiStatusManager from './ui_status_manager.js';
-import { getAccountStatus, openAgentsView } from './account_ui.js';
+import { getAccountStatus, openAgentsView, closeAccountModal } from './account_ui.js';
 import { resizeImageToBase64 } from './core/image_utils.js';
 import { BookRepository, READING_STATUS, normalizeReadingStatus } from './core/book_repository.js';
 import { coverFitMode } from './core/search_core.js';
@@ -11,7 +11,7 @@ import { fetchAndValidateCover } from './core/cover_pipeline.js';
 import { buildQuickAddPayload, findShelfMatch, quickAddCoverUrl } from './core/quick_add.js';
 import { buildDisplayList, getYearList, getNearestPopulatedYear } from './core/shelf_filter.js';
 import { deriveBookId, dateStringToMsNoonUtc, msToDateInputUtc, formatDateReadDisplay, formatMonthYearDisplay } from './core/id_core.js';
-import { pushOverlayState, popOverlayState, consumeSuppressFlag, isStandalone } from './core/overlay_history.js';
+import { pushOverlayState, popOverlayState, popOverlayStates, consumeSuppressFlag, isStandalone } from './core/overlay_history.js';
 import { haptic } from './core/haptic.js';
 import { attachSwipeDismiss } from './core/swipe_dismiss.js';
 import { attachYearSwipeNavigation } from './core/year_swipe.js';
@@ -29,13 +29,15 @@ import { wireFriendGlyphTrigger, refreshFriendGlyphTrigger } from './components/
 import { buildCardHTML as sharedBuildCardHTML, buildCardDetails as sharedBuildCardDetails, generatedCoverColor as sharedGeneratedCoverColor, escapeHtml as sharedEscapeHtml } from './components/book_card.js';
 import { renderPipOverlay } from './components/friend_pip.js';
 import { getMatchingFriendBookEntries as friendsGetMatchingFriendBookEntries, primeFriendLibraryCache as friendsPrimeFriendLibraryCache, invalidateFriendLibraryCache as friendsInvalidateLibraryCache, maybePollConnectionsOnSyncCycle as friendsMaybePollConnections } from './core/friends.js';
-import { openFriendBookDetail } from './components/friend_book_detail.js';
+import { openFriendBookDetail, closeFriendBookDetail, isFriendBookDetailOpen } from './components/friend_book_detail.js';
 import { installShareSeedProvider, createSessionReconciler, publicBookIdsFrom } from './core/friends_backfill.js';
 import { setOwnLibraryProvider as setKudosLibraryProvider, flushPendingKudos } from './core/kudos.js';
 import { setStatusLine, showMarkAsReadUndoToast, showStatusToast, showSubscriptionSuccessToast, showUpdateReadyToast } from './components/status_helpers.js';
 import { createWtrDrawerController, sortWtrList } from './components/wtr_drawer.js';
 import { activeEntryCount as countActiveEntries, createOmniboxController } from './components/omnibox_controller.js';
-import { openConfirmDialog } from './components/confirm_dialog.js';
+import { openConfirmDialog, closeConfirmDialog } from './components/confirm_dialog.js';
+import { closePromptDialog } from './components/prompt_dialog.js';
+import { wireHeaderHome } from './components/header_home.js';
 import { retryPendingProvisioning } from './components/account_auth_flows.js';
 import { deleteTarnSdkLocalDbs } from './core/local_db_reset.js';
 import { setLastSyncedDlk } from './core/account_scope.js';
@@ -1354,7 +1356,7 @@ coverFileInput.addEventListener('change', async ()=>{ const f=coverFileInput.fil
 });
 
 const closeModalBtn = document.getElementById('closeModal');
-closeModalBtn?.addEventListener('click', closeModal);
+closeModalBtn?.addEventListener('click', () => closeModal());
 // Close modal on backdrop click (click on overlay outside modal-inner)
 modal?.addEventListener('click', (ev)=>{
   if(ev.target === modal) closeModal();
@@ -1489,6 +1491,35 @@ window.addEventListener('popstate', () => {
     }
   }
 });
+
+// --- Header logo: back to the library from anywhere ---
+// Cancels open dialogs, closes every overlay (topmost first), pops their
+// history entries in one step, and scrolls the shelf back to the top.
+function goHome(){
+  document.querySelectorAll('.security-overlay [data-cancel]').forEach(btn => btn.click());
+  closeConfirmDialog();
+  closePromptDialog();
+  let closed = 0;
+  if (notesOverlay && notesOverlay.style.display === 'flex') { closeNotesOverlay(true); closed++; }
+  if (modal && modal.classList.contains('active')) { closeModal(true); closed++; }
+  const accountModal = document.getElementById('accountModal');
+  if (accountModal && accountModal.style.display === 'flex') { closeAccountModal(true); closed++; }
+  if (isFriendBookDetailOpen()) { closeFriendBookDetail(true); closed++; }
+  if (document.getElementById('friendShelfOverlay')?.style.display === 'block') {
+    import('./components/friend_shelf_view.js').then(m => m.closeFriendShelfView(true)).catch(() => {});
+    closed++;
+  }
+  if (document.getElementById('friendsOverlay')?.style.display === 'block') {
+    import('./components/friends_drawer.js').then(m => m.closeFriendsDrawer(true)).catch(() => {});
+    closed++;
+  }
+  if (wtrOverlay && wtrOverlay.style.display === 'block') { closeWtrDrawer(true); closed++; }
+  if (omniboxController.isSearchTakeoverActive()) { closeSearchTakeover(true); closed++; }
+  dismissTransientUi();
+  popOverlayStates(closed);
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+wireHeaderHome({ logoEl: document.getElementById('headerHomeLink'), goHome });
 
 // --- Phase 2: First-run experience functions ---
 export function showCelebrationToast(){
@@ -3264,8 +3295,8 @@ function closeNotesOverlay(fromPopstate = false){
   if(!fromPopstate) popOverlayState();
 }
 notesExpandBtn?.addEventListener('click', openNotesOverlay);
-notesOverlayClose?.addEventListener('click', closeNotesOverlay);
-notesOverlayBackdrop?.addEventListener('click', closeNotesOverlay);
+notesOverlayClose?.addEventListener('click', () => closeNotesOverlay());
+notesOverlayBackdrop?.addEventListener('click', () => closeNotesOverlay());
 notesOverlayInput?.addEventListener('input', ()=>{
   if(notesOverlayCount) notesOverlayCount.textContent = notesOverlayInput.value.length;
 });

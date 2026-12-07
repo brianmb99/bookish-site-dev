@@ -1,4 +1,4 @@
-// account_agents_view.js — Settings → Agents (docs/AGENT_WRITE_ACCESS_DESIGN.md §6).
+// account_agents_view.js — Account → Agents (docs/AGENT_WRITE_ACCESS_DESIGN.md §6).
 //
 // Key list, create (password re-entry, key shown once), per-key page with
 // "Review before adding", held books (Accept all / Discard all), batches with
@@ -23,10 +23,17 @@ const dateFmt = ts => {
 
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-export function setupMessage(agentKey) {
+const PRODUCTION_ORIGIN = 'https://getbookish.app';
+
+/** The site serving this app (dev.getbookish.app links to dev's agents page), or production. */
+export function siteOrigin(loc = globalThis.location) {
+  return /^https?:$/.test(loc?.protocol || '') && loc.origin ? loc.origin : PRODUCTION_ORIGIN;
+}
+
+export function setupMessage(agentKey, origin = siteOrigin()) {
   return [
     'Please add books to my Bookish library with the Bookish agent CLI.',
-    'Instructions: https://getbookish.app/agents',
+    `Instructions: ${origin}/agents`,
     `My agent key: ${agentKey}`,
   ].join('\n');
 }
@@ -186,6 +193,7 @@ export function renderAgentsView(content, deps) {
   const { agents, onBack, toast = () => {}, onWarn = console.warn } = deps;
   let keys = [];
 
+  // The key list goes back to Account; every screen under it goes back to the list.
   const show = (title, subtitle, bodyHtml, wire, back = showList) => {
     renderAccountSubView(content, {
       view: 'agents',
@@ -193,6 +201,7 @@ export function renderAgentsView(content, deps) {
       subtitle,
       bodyHtml,
       onBack: back,
+      backLabel: back === onBack ? 'Account' : 'Agents',
       onAfterRender: wire,
     });
   };

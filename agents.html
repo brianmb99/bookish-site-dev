@@ -98,11 +98,11 @@
         </ol>
 
         <div class="callout">
-          <p><strong>Only the agent key.</strong> Give the assistant a key you created in your own Bookish Settings, and nothing else. Never give it your Bookish password or your 24-word account key. It should never ask for those.</p>
+          <p><strong>Only the agent key.</strong> Give the assistant a key you created in your own Bookish account (Account → Agents), and nothing else. Never give it your Bookish password or your 24-word account key. It should never ask for those.</p>
         </div>
 
         <h3 id="prompts">Messages to paste</h3>
-        <p>Paste this setup message first. Replace <code>&lt;agent key&gt;</code> with the key Bookish just showed you. Bookish shows this same message when a key is created.</p>
+        <p>Paste this setup message first. Replace <code>YOUR_AGENT_KEY</code> with the key Bookish just showed you. Bookish shows this same message when a key is created.</p>
 
         <div class="snippet" translate="no">
           <div class="snippet-bar">
@@ -110,8 +110,8 @@
             <button type="button" class="copy-btn" hidden aria-label="Copy the setup message">Copy</button>
           </div>
           <pre><code>Please add books to my Bookish library with the Bookish agent CLI.
-Instructions: https://getbookish.app/agents
-My agent key: &lt;agent key&gt;</code></pre>
+Instructions: <span data-site-origin>https://getbookish.app</span>/agents
+My agent key: YOUR_AGENT_KEY</code></pre>
         </div>
 
         <p>Then ask for the books. A few messages that work:</p>
@@ -145,7 +145,7 @@ My agent key: &lt;agent key&gt;</code></pre>
             <span class="snippet-label">Export file</span>
             <button type="button" class="copy-btn" hidden aria-label="Copy the export-file message">Copy</button>
           </div>
-          <pre><code>Here's my Goodreads export (CSV). Import it into Bookish using the column mapping on getbookish.app/agents.</code></pre>
+          <pre><code>Here's my Goodreads export (CSV). Import it into Bookish using the column mapping on <span data-site-host>getbookish.app</span>/agents.</code></pre>
         </div>
 
         <p>The rest of this page is the instruction set your assistant follows. The setup message already links here.</p>
@@ -162,7 +162,7 @@ My agent key: &lt;agent key&gt;</code></pre>
         <p>Books the assistant sends are end-to-end encrypted on the assistant's machine, with a public key only your Bookish app can open. Tarn, the server that stores them, keeps only the ciphertext.</p>
         <p>The next time you open Bookish, the app decrypts the books, checks them, skips ones already in the library, fetches covers, and adds them. A notice appears, for example "47 books added by Grok", with an Undo button. Undo removes that whole batch.</p>
         <p>You can turn on Review before adding for a key. Those books wait until you tap Accept all or Discard all.</p>
-        <p>You can revoke a key at any time in Settings → Agents. That stops it within seconds and discards anything still waiting.</p>
+        <p>You can revoke a key at any time in Account → Agents. That stops it within seconds and discards anything still waiting.</p>
         <p>Books an assistant adds are shared with friends the same way as books you add yourself.</p>
       </section>
 
@@ -173,7 +173,7 @@ My agent key: &lt;agent key&gt;</code></pre>
         <h3 id="requirements">Requirements</h3>
         <ul>
           <li>Node.js 18 or newer.</li>
-          <li>Network access to <code>getbookish.app</code> (to download the tool), <code>openlibrary.org</code> (to look up books), and <code>api.tarn.dev</code> (to submit them).</li>
+          <li>Network access to <code><span data-site-host>getbookish.app</span></code> (to download the tool), <code>openlibrary.org</code> (to look up books), and <code>api.tarn.dev</code> (to submit them).</li>
           <li>The tool does not contact <code>covers.openlibrary.org</code>.</li>
         </ul>
         <div class="callout">
@@ -187,7 +187,7 @@ My agent key: &lt;agent key&gt;</code></pre>
             <span class="snippet-label">Download and run</span>
             <button type="button" class="copy-btn" hidden aria-label="Copy the download and run commands">Copy</button>
           </div>
-          <pre><code>curl -fsSLO https://getbookish.app/agent/v1/bookish-agent.mjs
+          <pre><code>curl -fsSLO <span data-site-origin>https://getbookish.app</span>/agent/v1/bookish-agent.mjs
 export BOOKISH_AGENT_KEY='tarnak1.…'      # or save the key to ~/.config/bookish/agent-key
 node bookish-agent.mjs status
 node bookish-agent.mjs add books.json --dry-run
@@ -197,14 +197,14 @@ cat books.json | node bookish-agent.mjs add -</code></pre>
 
         <h3 id="agent-key">The agent key</h3>
         <p>The tool reads the key from the <code>BOOKISH_AGENT_KEY</code> environment variable. If that variable is unset, it reads the file <code>~/.config/bookish/agent-key</code>. It never takes the key as a command-line argument, so the key doesn't end up in shell history or process lists.</p>
-        <p>Only accept a key from the user's own Bookish Settings. Never ask the user for their Bookish password or 24-word account key.</p>
+        <p>Only accept a key from the user's own Bookish account (Account → Agents). Never ask the user for their Bookish password or 24-word account key.</p>
 
         <h3 id="commands">Commands</h3>
         <dl>
           <dt><code>status</code></dt>
-          <dd>Checks the key's format, confirms the key is active, and prints remaining capacity: books left in total, books left today, and how many more can wait. It also checks that it can reach Open Library.</dd>
-          <dt><code>add &lt;file&gt;</code> or <code>add -</code></dt>
-          <dd>Reads JSON from a file, or from standard input when the argument is <code>-</code>. Validates each book, looks it up on Open Library to get the Open Library work key and cover id, encrypts it, and submits in groups of up to 100. Prints one line per book: matched, no match (still added, without a cover), or skipped with a reason for an invalid row.</dd>
+          <dd>Checks the key's format, confirms the key is active, and prints remaining capacity: books left in total, books left today, and how many more can wait, for this key and across the account. It also checks that it can reach Open Library.</dd>
+          <dt><code>add FILE</code> or <code>add -</code></dt>
+          <dd>Reads JSON from <code>FILE</code>, or from standard input when the argument is <code>-</code>. Validates each book, looks it up on Open Library to get the Open Library work key and cover id, encrypts it, and submits in groups of up to 100. Prints one line per book: matched, no match (still added, without a cover), or skipped with a reason for an invalid row.</dd>
         </dl>
 
         <h3 id="flags">Flags</h3>
@@ -221,8 +221,19 @@ cat books.json | node bookish-agent.mjs add -</code></pre>
           <dd>Tool version.</dd>
         </dl>
 
+        <h3 id="environment">Environment variables</h3>
+        <p>Most people never need to set the overrides.</p>
+        <dl>
+          <dt><code>BOOKISH_AGENT_KEY</code></dt>
+          <dd>The agent key. If it is unset, the tool reads <code>~/.config/bookish/agent-key</code>.</dd>
+          <dt><code>BOOKISH_AGENT_API</code></dt>
+          <dd>Tarn API base. Defaults to <code>https://api.tarn.dev</code>.</dd>
+          <dt><code>BOOKISH_AGENT_SITE</code></dt>
+          <dd>Site linked from <code>--help</code>. Defaults to <code>https://getbookish.app</code>.</dd>
+        </dl>
+
         <h3 id="input">Input format</h3>
-        <p><code>add</code> reads JSON. Pass either an array of books, or an object with a <code>books</code> array and optional labels. <code>submission_id</code> (up to 100 characters) and <code>source</code> are optional labels shown to the user in Settings. <code>source.name</code> is up to 50 characters, for example <code>photo</code>, <code>screenshot</code>, <code>goodreads</code>, <code>storygraph</code>, or <code>chat</code>. <code>source.ref</code> is up to 200 characters.</p>
+        <p><code>add</code> reads JSON. Pass either an array of books, or an object with a <code>books</code> array and optional labels. <code>submission_id</code> (up to 100 characters) and <code>source</code> are optional labels shown to the user in Account → Agents. <code>source.name</code> is up to 50 characters, for example <code>photo</code>, <code>screenshot</code>, <code>goodreads</code>, <code>storygraph</code>, or <code>chat</code>. <code>source.ref</code> is up to 200 characters.</p>
         <p>Book fields:</p>
         <dl>
           <dt><code>title</code></dt>
@@ -237,11 +248,11 @@ cat books.json | node bookish-agent.mjs add -</code></pre>
           <dd>Optional. An Open Library cover id, as a number.</dd>
           <dt><code>format</code></dt>
           <dd>Optional. <code>print</code>, <code>paperback</code>, <code>hardcover</code>, <code>ebook</code>, <code>audiobook</code>, <code>audio</code>, or <code>other</code>. Defaults to <code>print</code>.</dd>
-          <dt><code>readingStatus</code></dt>
+          <dt><code>reading_status</code></dt>
           <dd>Optional. <code>want_to_read</code>, <code>reading</code>, or <code>read</code>. Defaults to <code>want_to_read</code>.</dd>
-          <dt><code>dateRead</code></dt>
+          <dt><code>date_read</code></dt>
           <dd>Optional. A date as <code>YYYY-MM-DD</code>.</dd>
-          <dt><code>readingStartedAt</code></dt>
+          <dt><code>reading_started_at</code></dt>
           <dd>Optional. A date as <code>YYYY-MM-DD</code>.</dd>
           <dt><code>rating</code></dt>
           <dd>Optional. A whole number from 1 to 5. Omit it when the book is unrated.</dd>
@@ -254,6 +265,7 @@ cat books.json | node bookish-agent.mjs add -</code></pre>
           <dt><code>item_id</code></dt>
           <dd>Optional. A stable id for this book from this source. The tool derives one if it is missing, so re-running the same file is safe.</dd>
         </dl>
+        <p>CamelCase spellings (<code>readingStatus</code>, <code>dateRead</code>, <code>readingStartedAt</code>, <code>workKey</code>, <code>coverId</code>, <code>itemId</code>, <code>submissionId</code>) are also accepted.</p>
         <p>Anything else is ignored. Covers can't be uploaded, and URLs aren't accepted.</p>
         <p>A complete example file:</p>
         <div class="snippet keep-lines" translate="no">
@@ -265,9 +277,9 @@ cat books.json | node bookish-agent.mjs add -</code></pre>
   "submission_id": "shelf-photo-2026-12-07",
   "source": { "name": "photo" },
   "books": [
-    { "title": "Piranesi", "author": "Susanna Clarke", "readingStatus": "read", "dateRead": "2024-03-14", "rating": 5 },
+    { "title": "Piranesi", "author": "Susanna Clarke", "reading_status": "read", "date_read": "2024-03-14", "rating": 5 },
     { "title": "The Remains of the Day", "author": "Kazuo Ishiguro", "owned": true },
-    { "title": "Project Hail Mary", "author": "Andy Weir", "isbn13": "9780593135204", "readingStatus": "want_to_read" }
+    { "title": "Project Hail Mary", "author": "Andy Weir", "isbn13": "9780593135204", "reading_status": "want_to_read" }
   ]
 }</code></pre>
         </div>
@@ -332,21 +344,21 @@ Submitted 3 (2 matched, 1 without a match). They'll appear in Bookish the next t
           <li>Read every spine you can. Skip a spine you can't read, instead of guessing.</li>
           <li>Set <code>source.name</code> to <code>photo</code>.</li>
           <li>Run with <code>--dry-run</code> first. Show the user the no-matches, fix misreadings, then run for real.</li>
-          <li>Reading status is usually unknown. Ask the user, or omit <code>readingStatus</code>. It defaults to <code>want_to_read</code>.</li>
+          <li>Reading status is usually unknown. Ask the user, or omit <code>reading_status</code>. It defaults to <code>want_to_read</code>.</li>
           <li>For books on the user's own shelf, set <code>owned</code> to <code>true</code>.</li>
         </ul>
 
         <h3 id="source-screenshot">Screenshots from another reading app</h3>
-        <p>Treat screenshots the same way as photos. Set <code>source.name</code> to <code>screenshot</code>, and map that app's shelves to <code>readingStatus</code>. Run <code>--dry-run</code> first, show the no-matches, then add.</p>
+        <p>Treat screenshots the same way as photos. Set <code>source.name</code> to <code>screenshot</code>, and map that app's shelves to <code>reading_status</code>. Run <code>--dry-run</code> first, show the no-matches, then add.</p>
 
         <h3 id="source-export">Export files</h3>
         <p>For a Goodreads export, a StoryGraph export, or a spreadsheet, parse the file yourself and write the JSON. For StoryGraph or a spreadsheet, map columns onto the book fields above. Skip a value you can't map.</p>
         <p>Goodreads CSV:</p>
         <ul>
           <li><code>Title</code> → <code>title</code>. <code>Author</code> → <code>author</code>.</li>
-          <li>Exclusive Shelf <code>read</code> → <code>readingStatus</code> <code>read</code>. <code>currently-reading</code> → <code>reading</code>. <code>to-read</code> → <code>want_to_read</code>.</li>
+          <li><code>Exclusive Shelf</code> → <code>reading_status</code>: <code>read</code> → <code>read</code>, <code>currently-reading</code> → <code>reading</code>, <code>to-read</code> → <code>want_to_read</code>.</li>
           <li><code>My Rating</code> of 0 → omit <code>rating</code>. Otherwise use that whole number.</li>
-          <li><code>Date Read</code> (<code>YYYY/MM/DD</code>) → <code>dateRead</code> as <code>YYYY-MM-DD</code>.</li>
+          <li><code>Date Read</code> (<code>YYYY/MM/DD</code>) → <code>date_read</code> as <code>YYYY-MM-DD</code>.</li>
           <li><code>ISBN13</code> → <code>isbn13</code>, with the <code>="…"</code> wrapper stripped. An ISBN-10 is accepted in <code>isbn13</code> as well.</li>
           <li><code>Bookshelves</code> → <code>tags</code>.</li>
           <li><code>My Review</code> → <code>notes</code>.</li>
@@ -379,8 +391,8 @@ Submitted 3 (2 matched, 1 without a match). They'll appear in Bookish the next t
 
       <section aria-labelledby="version">
         <h2 id="version">Version and integrity</h2>
-        <p>The current version is 1.0.0, served at <a href="https://getbookish.app/agent/v1/bookish-agent.mjs">https://getbookish.app/agent/v1/bookish-agent.mjs</a>.</p>
-        <p>SHA-256: <code id="cli-sha256">af28f1a67e914d55b8ba77ff23f31db0a0bfdf4d2dc9e25ca3e7bcb9fbdc6e66</code></p>
+        <p>The current version is 1.0.0, served at <a href="/agent/v1/bookish-agent.mjs"><span data-site-origin>https://getbookish.app</span>/agent/v1/bookish-agent.mjs</a>.</p>
+        <p>SHA-256: <code id="cli-sha256">e052a1a5e1f25bf9cecb1a301958965d4364af0a8c63adc509c7e25e3e702728</code></p>
         <p>After downloading, check the file and compare it to that hash. On Linux use <code>sha256sum</code>. On macOS use <code>shasum -a 256</code>.</p>
         <div class="snippet keep-lines" translate="no">
           <div class="snippet-bar">
@@ -404,6 +416,19 @@ shasum -a 256 bookish-agent.mjs</code></pre>
 </div>
 
 <script>
+(function () {
+  var loc = window.location;
+  if (!loc || (loc.protocol !== "http:" && loc.protocol !== "https:")) return;
+  var origin = String(loc.origin || "").replace(/\/+$/, "");
+  if (!origin || origin === "https://getbookish.app") return;
+  var host = loc.host || "";
+  document.querySelectorAll("[data-site-origin]").forEach(function (el) {
+    el.textContent = origin;
+  });
+  document.querySelectorAll("[data-site-host]").forEach(function (el) {
+    el.textContent = host;
+  });
+})();
 (function () {
   if (!navigator.clipboard || !navigator.clipboard.writeText) return;
   document.querySelectorAll(".snippet").forEach(function (snippet) {

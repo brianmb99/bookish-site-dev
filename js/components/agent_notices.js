@@ -80,7 +80,7 @@ export function initAgentNotices(deps) {
     try {
       await deps.agents.undo(ev.importId);
     } catch {
-      deps.showToast?.('Couldn\'t undo. Try again from Settings → Agents.');
+      deps.showToast?.('Couldn\'t undo. Try again from Account → Agents.');
     }
   }
 

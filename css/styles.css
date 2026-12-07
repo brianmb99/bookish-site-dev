@@ -132,6 +132,8 @@ header .header-title{
   flex-shrink:0;
   transition:opacity 150ms ease-out;
 }
+header .header-home-link{color:inherit;-webkit-text-fill-color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+header .header-home-link:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px;border-radius:2px}
 .header-actions{
   display:flex;
   align-items:center;
@@ -6876,7 +6878,7 @@ body.modal-open{overscroll-behavior-y:contain;touch-action:pan-y}
 }
 
 /* ============================================================================
-   Agent write access: batch notices + Settings → Agents
+   Agent write access: batch notices + Account → Agents
    ============================================================================ */
 .agent-notices{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9000;display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);pointer-events:none}
 .agent-notice{pointer-events:auto;max-width:100%;animation:agentNoticeIn .25s ease-out}

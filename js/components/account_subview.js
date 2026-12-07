@@ -6,11 +6,12 @@ export function renderAccountSubView(content, {
   subtitle,
   bodyHtml,
   onBack,
+  backLabel = 'Account',
   onAfterRender,
 } = {}) {
   content.innerHTML = `
     <div class="auth-form account-subview" data-account-view="${escapeHtml(view)}">
-      <button type="button" class="account-subview-back" id="accountBackBtn">&larr; Account</button>
+      <button type="button" class="account-subview-back" id="accountBackBtn">&larr; ${escapeHtml(backLabel)}</button>
       <div class="account-subview-heading">
         <h2>${escapeHtml(title)}</h2>
         ${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ''}
