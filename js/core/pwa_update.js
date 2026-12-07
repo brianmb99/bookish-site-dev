@@ -5,6 +5,7 @@ export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 // and let the user try again.
 export const TAKEOVER_TIMEOUT_MS = 20000;
 export const RELOAD_STALL_MS = 10000;
+export const RETRY_RELOAD_MS = 3000;
 
 function noop() {}
 
@@ -37,6 +38,7 @@ export function initPwaUpdateManager(options = {}) {
   const updateIntervalMs = options.updateIntervalMs ?? UPDATE_CHECK_INTERVAL_MS;
   const takeoverTimeoutMs = options.takeoverTimeoutMs ?? TAKEOVER_TIMEOUT_MS;
   const reloadStallMs = options.reloadStallMs ?? RELOAD_STALL_MS;
+  const retryReloadMs = options.retryReloadMs ?? RETRY_RELOAD_MS;
   const onUpdateReady = options.onUpdateReady || noop;
   const onError = options.onError || ((err) => console.warn('SW registration failed:', err));
   const setTimer = (fn, ms) => (windowRef.setTimeout ? windowRef.setTimeout(fn, ms) : setTimeout(fn, ms));
@@ -137,10 +139,21 @@ export function initPwaUpdateManager(options = {}) {
       return pending.promise;
     }
     activateWorker(pending, worker);
-    // Still blocked after a full wait: reload anyway. Unloading cancels this
-    // page's own requests, which can be what keeps the old worker busy.
+    // Still blocked after a full wait. This page's own requests can be what
+    // keeps the old worker busy, so cancel them and let the new worker take
+    // over while we're still here (controllerchange then reloads as usual).
+    // Reloading straight away races Chrome: the navigation can reach the old
+    // worker first and restart it, leaving the new page on the old version
+    // with the update stuck waiting. Reload anyway if the stop didn't help.
     if (retrying && pendingRefresh === pending) {
-      reload(pending);
+      try {
+        windowRef.stop?.();
+      } catch (err) {
+        onError(err);
+      }
+      if (pendingRefresh === pending && !pending.reloading) {
+        pending.takeoverTimer = setTimer(() => reload(pending), retryReloadMs);
+      }
       return pending.promise;
     }
     if (pendingRefresh === pending) {
