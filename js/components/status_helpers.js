@@ -1,6 +1,7 @@
 import { debugLog } from '../core/debug_log.js';
 
 export const STATUS_TOAST_ID = 'bookishStatusToast';
+export const CELEBRATION_TOAST_ID = 'celebrationToast';
 export const MARK_READ_UNDO_MS = 5500;
 export const STATUS_TOAST_STYLE = 'position:fixed;top:calc(var(--header-height) + env(safe-area-inset-top) + 8px);left:50%;transform:translateX(-50%);z-index:9001;';
 
@@ -18,13 +19,21 @@ function getDocument(documentRef) {
   return documentRef || globalThis.document;
 }
 
-function removeExistingToast(documentRef) {
+export function removeExistingToast(documentRef) {
   getDocument(documentRef)?.getElementById(STATUS_TOAST_ID)?.remove();
+}
+
+// The first-book toast (#celebrationToast in index.html) sits in the same
+// fixed slot, so a newer status toast replaces it rather than stacking on it.
+function hideCelebrationToast(doc) {
+  const celebration = doc.getElementById(CELEBRATION_TOAST_ID);
+  if (celebration) celebration.style.display = 'none';
 }
 
 function createToast({ className, html, role, documentRef }) {
   const doc = getDocument(documentRef);
   removeExistingToast(doc);
+  hideCelebrationToast(doc);
   const toast = doc.createElement('div');
   toast.id = STATUS_TOAST_ID;
   toast.className = className;

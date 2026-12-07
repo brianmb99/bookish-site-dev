@@ -33,7 +33,7 @@ import { getMatchingFriendBookEntries as friendsGetMatchingFriendBookEntries, pr
 import { openFriendBookDetail, closeFriendBookDetail, isFriendBookDetailOpen } from './components/friend_book_detail.js';
 import { installShareSeedProvider, createSessionReconciler, publicBookIdsFrom } from './core/friends_backfill.js';
 import { setOwnLibraryProvider as setKudosLibraryProvider, flushPendingKudos } from './core/kudos.js';
-import { setStatusLine, showMarkAsReadUndoToast, showStatusToast, showSubscriptionSuccessToast, showUpdateReadyToast } from './components/status_helpers.js';
+import { removeExistingToast, setStatusLine, showMarkAsReadUndoToast, showStatusToast, showSubscriptionSuccessToast, showUpdateReadyToast } from './components/status_helpers.js';
 import { createWtrDrawerController, sortWtrList } from './components/wtr_drawer.js';
 import { activeEntryCount as countActiveEntries, createOmniboxController } from './components/omnibox_controller.js';
 import { openConfirmDialog, closeConfirmDialog } from './components/confirm_dialog.js';
@@ -1543,11 +1543,13 @@ function closeSheetForRemovedBook(){
 }
 
 // --- Phase 2: First-run experience functions ---
+// Returns true when the toast showed, so the caller can skip its own "Added" toast.
 export function showCelebrationToast(){
   const celebrated = localStorage.getItem('bookish.firstBookCelebrated');
-  if(celebrated) return; // Already shown
+  if(celebrated) return false; // Already shown
 
   if(celebrationToast){
+    removeExistingToast();
     celebrationToast.style.display='flex';
     localStorage.setItem('bookish.firstBookCelebrated', 'true');
     setTimeout(()=>{
@@ -1561,7 +1563,9 @@ export function showCelebrationToast(){
         }, 300);
       }
     }, 3000);
+    return true;
   }
+  return false;
 }
 
 export function showAccountNudge(){
@@ -2118,7 +2122,7 @@ async function quickAddFromOmnibox(meta){
   if(!payload.title) return;
   try {
     const result = await createServerless(payload);
-    if(!result) return;
+    if(!result || result.celebrated) return;
     showStatusToast(result.isDuplicate
       ? `${payload.title} is already on your shelf`
       : `Added ${payload.title} to Want to Read`);
@@ -2808,9 +2812,9 @@ async function createServerless(payload) {
     if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('pulse'); setTimeout(() => el.classList.remove('pulse'), 1500); }
     return result;
   }
-  if (entries.length === 1) { showCelebrationToast(); }
+  const celebrated = entries.length === 1 && showCelebrationToast();
   if (entries.length === 3) showAccountNudge();
-  return result;
+  return { ...result, celebrated };
 }
 
 async function editServerless(priorTxid, payload) {
@@ -2926,7 +2930,7 @@ function commitEntryForm(){
     editServerless(priorTxid,payload).catch(()=> { appError='Couldn\u2019t save to cloud. Your book is safe locally.'; uiStatusManager.refresh(); });
   } else {
     closeModal();
-    createServerless(payload).then(()=>{ if(toastMsg) showStatusToast(toastMsg); }).catch(()=> { appError='Couldn\u2019t save to cloud. Your book is safe locally.'; uiStatusManager.refresh(); });
+    createServerless(payload).then(result=>{ if(toastMsg && !result?.celebrated) showStatusToast(toastMsg); }).catch(()=> { appError='Couldn\u2019t save to cloud. Your book is safe locally.'; uiStatusManager.refresh(); });
   }
 }
 
