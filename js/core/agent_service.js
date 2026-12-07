@@ -129,7 +129,10 @@ export function createAgentService({ tarnService, getBookRepo, getPublicBookIds,
         const eids = await Promise.all(records.map(r => client.books.eidFor(r.bookId)));
         await repo()?.applyAgentCreates(records, eids);
       },
-      onBooksRemoved: async ids => { await repo()?.hideAgentRemoved(ids); },
+      onBooksRemoved: async ids => {
+        await repo()?.hideAgentRemoved(ids);
+        emit({ type: 'books-removed', bookIds: ids });
+      },
       fetchCover,
       pacer: createWritePacer({ storageKey: pacerStorageKey(dlk) }),
       chunkStore: createChunkStore(dlk),

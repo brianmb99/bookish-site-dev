@@ -1521,6 +1521,18 @@ function goHome(){
 }
 wireHeaderHome({ logoEl: document.getElementById('headerHomeLink'), goHome });
 
+// An agent Undo removed the book open in the sheet: close the sheet (and its
+// notes overlay) without saving, popping their history entries in one step.
+function closeSheetForRemovedBook(){
+  const key = form.priorTxid.value;
+  if (!modal?.classList.contains('active') || !key || bookRepo?.getById(key)) return;
+  form.priorTxid.value = '';
+  let closed = 0;
+  if (notesOverlay && notesOverlay.style.display === 'flex') { closeNotesOverlay(true); closed++; }
+  closeModal(true); closed++;
+  popOverlayStates(closed);
+}
+
 // --- Phase 2: First-run experience functions ---
 export function showCelebrationToast(){
   const celebrated = localStorage.getItem('bookish.firstBookCelebrated');
@@ -3013,6 +3025,7 @@ async function initCacheLayer(){
       entries = repoEntries;
       orderEntries();
       render();
+      omniboxController.refreshShelfResults();
       omniboxController.refreshQuickAddButtons();
       uiStatusManager.refresh();
       storageProtection.refresh();
@@ -3082,6 +3095,7 @@ async function initCacheLayer(){
       },
       showToast: msg => showStatusToast(msg, { durationMs: 4000 }),
     });
+    agentService.on(ev => { if (ev.type === 'books-removed') closeSheetForRemovedBook(); });
 
     // Load cached books immediately for instant display
     await bookRepo.loadFromCache();

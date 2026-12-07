@@ -438,6 +438,11 @@ export function createOmniboxController({
     });
   }
 
+  function refreshShelfResults() {
+    const query = (refs.input?.value || '').trim();
+    if (query && refs.dropdown && refs.dropdown.style.display !== 'none') renderShelfResults(query);
+  }
+
   function renderCount() {
     renderOmniboxCount({ addSection: refs.addSection, count: count(), subscription });
   }
@@ -705,6 +710,7 @@ export function createOmniboxController({
     completeSelection,
     clear,
     renderShelfResults,
+    refreshShelfResults,
     renderApiSkeletons,
     renderApiResults,
     refreshQuickAddButtons,

@@ -192,9 +192,12 @@ function renderKeyHtml(k, held) {
 export function renderAgentsView(content, deps) {
   const { agents, onBack, toast = () => {}, onWarn = console.warn } = deps;
   let keys = [];
+  let view = null;
+  let openGrantId = null;
 
   // The key list goes back to Account; every screen under it goes back to the list.
   const show = (title, subtitle, bodyHtml, wire, back = showList) => {
+    openGrantId = null;
     renderAccountSubView(content, {
       view: 'agents',
       title,
@@ -204,6 +207,7 @@ export function renderAgentsView(content, deps) {
       backLabel: back === onBack ? 'Account' : 'Agents',
       onAfterRender: wire,
     });
+    view = content.firstElementChild;
   };
 
   async function load() {
@@ -297,7 +301,18 @@ export function renderAgentsView(content, deps) {
     }
     const held = agents.held().find(h => h.grantId === grantId) || null;
     show(k.label, k.revoked ? 'Revoked' : null, renderKeyHtml(k, held), panel => wireKey(panel, k));
+    openGrantId = grantId;
   }
+
+  // An Undo from the batch notice changes the key page underneath it.
+  const off = agents.on?.(async ev => {
+    if (view && content.firstElementChild !== view) { off(); return; }
+    if (!openGrantId) return;
+    if (ev.type !== 'undo-done' && !(ev.type === 'undo-started' && ev.grantId === openGrantId)) return;
+    const shown = view;
+    await load().catch(() => {});
+    if (view === shown && content.firstElementChild === shown) showKey(openGrantId);
+  });
 
   async function refreshKey(grantId) {
     await load().catch(() => {});

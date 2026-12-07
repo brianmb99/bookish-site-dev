@@ -63,23 +63,37 @@ export function initAgentNotices(deps) {
     n.timer = ttl ? setTimeout(() => remove(key), ttl) : null;
   }
 
+  // Batches being undone from this device: a run still finishing one must
+  // not bring its notice back, and Undo runs once per batch.
+  const undone = new Set();
+  const asking = new Set();
+
   async function undo(ev, added) {
+    if (undone.has(ev.importId) || asking.has(ev.importId)) return;
     const name = ev.label || 'Your agent';
     const ids = deps.agents.batchLiveBookIds?.(ev.importId) || [];
     const total = Math.max(ids.length, added);
     if (total > CONFIRM_UNDO_OVER) {
       const edited = deps.countEdited?.(ids) || 0;
-      const ok = await deps.confirm({
-        title: `Remove ${plural(total, 'book')}?`,
-        body: `This removes the books ${name} added${edited ? `, including ${plural(edited, 'book')} you've edited since` : ''}.`,
-        confirmLabel: 'Remove',
-      });
-      if (!ok) return;
+      asking.add(ev.importId);
+      let ok;
+      try {
+        ok = await deps.confirm({
+          title: `Remove ${plural(total, 'book')}?`,
+          body: `This removes the books ${name} added${edited ? `, including ${plural(edited, 'book')} you've edited since` : ''}.`,
+          confirmLabel: 'Remove',
+        });
+      } finally {
+        asking.delete(ev.importId);
+      }
+      if (!ok || undone.has(ev.importId)) return;
     }
+    undone.add(ev.importId);
     remove(`batch:${ev.importId}`);
     try {
       await deps.agents.undo(ev.importId);
     } catch {
+      undone.delete(ev.importId);
       deps.showToast?.('Couldn\'t undo. Try again from Account → Agents.');
     }
   }
@@ -88,7 +102,7 @@ export function initAgentNotices(deps) {
     const name = ev.label || 'Your agent';
     switch (ev.type) {
       case 'progress':
-        if (!ev.added) return;
+        if (!ev.added || undone.has(ev.importId)) return;
         upsert(`batch:${ev.importId}`, {
           text: `${name} is adding ${plural(ev.planned, 'book')} · ${ev.added.toLocaleString()} so far`,
           action: 'Undo',
@@ -96,7 +110,7 @@ export function initAgentNotices(deps) {
         });
         return;
       case 'done':
-        if (!ev.added) {
+        if (!ev.added || undone.has(ev.importId)) {
           remove(`batch:${ev.importId}`);
           return;
         }
@@ -120,9 +134,12 @@ export function initAgentNotices(deps) {
         remove(`held:${ev.grantId}`);
         return;
       case 'undo-started':
+        undone.add(ev.importId);
+        remove(`batch:${ev.importId}`);
         if (ev.count) upsert(`undo:${ev.importId}`, { text: `Removing ${plural(ev.count, 'book')} ${name} added…`, ttl: 4000 });
         return;
       case 'undo-done':
+      case 'undo-error':
         remove(`undo:${ev.importId}`);
         return;
       case 'paused':
@@ -131,6 +148,7 @@ export function initAgentNotices(deps) {
         }
         return;
       case 'reset':
+        undone.clear();
         for (const key of [...notices.keys()]) remove(key);
         return;
       default:

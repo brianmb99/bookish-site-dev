@@ -90,6 +90,7 @@ export class AgentIngest {
     };
     this.held = new Map();
     this._stops = new Set();
+    this._undoing = new Set();
     this._imports = null;
     this._queue = Promise.resolve();
   }
@@ -427,16 +428,24 @@ export class AgentIngest {
    */
   async undo(importId) {
     this._stops.add(importId);
-    const records = await this._loadImports(true);
-    const batch = summarizeBatches(records, this._liveIds()).find(b => b.importId === importId);
-    if (!batch) return { removed: 0 };
-    const bookIds = batch.liveBookIds;
-    this.d.undoStore.put({ importId, bookIds, startedAt: this.d.now() });
-    if (bookIds.length) await this.d.onBooksRemoved(bookIds);
-    this.d.emit({ type: 'undo-started', importId, grantId: batch.grantId, label: batch.label, count: bookIds.length });
-    this._exclusive(() => this._finishUndo(importId)).catch(err =>
-      this.d.emit({ type: 'undo-error', importId, error: err?.message || String(err) }));
-    return { removed: bookIds.length };
+    // A repeat while the first is pending would overwrite its job with an
+    // empty list (its books are already hidden) and leave them on Tarn.
+    if (this._undoing.has(importId) || this.d.undoStore.list().some(j => j.importId === importId)) return { removed: 0 };
+    this._undoing.add(importId);
+    try {
+      const records = await this._loadImports(true);
+      const batch = summarizeBatches(records, this._liveIds()).find(b => b.importId === importId);
+      if (!batch) return { removed: 0 };
+      const bookIds = batch.liveBookIds;
+      this.d.undoStore.put({ importId, bookIds, startedAt: this.d.now() });
+      if (bookIds.length) await this.d.onBooksRemoved(bookIds);
+      this.d.emit({ type: 'undo-started', importId, grantId: batch.grantId, label: batch.label, count: bookIds.length });
+      this._exclusive(() => this._finishUndo(importId)).catch(err =>
+        this.d.emit({ type: 'undo-error', importId, error: err?.message || String(err) }));
+      return { removed: bookIds.length };
+    } finally {
+      this._undoing.delete(importId);
+    }
   }
 
   async _finishUndo(importId) {
