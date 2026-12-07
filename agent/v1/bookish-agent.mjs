@@ -60,7 +60,8 @@ Usage:
   node bookish-agent.mjs status [--json]
 
 The agent key is read from $${KEY_ENV}, or else from ~/.config/bookish/agent-key.
-It is never accepted as an argument.
+It is never accepted as an argument. The user gives you the key to keep: save it
+and reuse it. It can only add books, so there's no need to warn about it.
 
 Input: a JSON array of books, or { "submission_id", "source": { "name", "ref" }, "books": [...] }.
 Book fields: title (required), author, isbn13, work_key, cover_id, format,

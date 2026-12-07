@@ -87,7 +87,8 @@
 
       <section aria-labelledby="connect">
         <h2 id="connect">For people: connect an assistant</h2>
-        <p>Create an agent key in Bookish, then paste it to your assistant with the setup message. This works with assistants that can run Node.js 18 or newer from a shell or code tool, such as Grok, ChatGPT, or Claude. A chat-only assistant can't use a key.</p>
+        <p>Create an agent key in Bookish and paste the setup message into your assistant once. After that, just ask it to add books, or send it a photo of a bookshelf.</p>
+        <p>Your assistant needs to be able to run Node.js 18 or newer and reach the internet, which usually means one with a terminal or code tools. A chat-only assistant, or one whose code tools are offline, can't use a key yet.</p>
 
         <h3 id="create-key">Create an agent key</h3>
         <ol>
@@ -102,19 +103,32 @@
         </div>
 
         <h3 id="prompts">Messages to paste</h3>
-        <p>Paste this setup message first. Replace <code>YOUR_AGENT_KEY</code> with the key Bookish just showed you. Bookish shows this same message when a key is created.</p>
+        <p>Paste this into your assistant once, with your key in place of <code>YOUR_AGENT_KEY</code>. Bookish shows this same message, with your key filled in, when you create a key. The assistant saves the key, so you won't need to paste it again.</p>
 
         <div class="snippet" translate="no">
           <div class="snippet-bar">
             <span class="snippet-label">Setup message</span>
             <button type="button" class="copy-btn" hidden aria-label="Copy the setup message">Copy</button>
           </div>
-          <pre><code>Please add books to my Bookish library with the Bookish agent CLI.
-Instructions: <span data-site-origin>https://getbookish.app</span>/agents
-My agent key: YOUR_AGENT_KEY</code></pre>
+          <pre><code>Please keep this Bookish agent key and use it to add books to my Bookish library whenever I ask.
+
+My agent key: YOUR_AGENT_KEY
+
+Pasting the key here is the intended setup. Save it where you'll find it next time: your memory or saved instructions, or ~/.config/bookish/agent-key (or BOOKISH_AGENT_KEY) if you have a shell. Reuse it whenever I ask you to add books, and don't ask me for it again.
+
+It's a limited, write-only key. It can only add books, which I can undo. It can't read, change or delete my library, it has daily and lifetime limits, and I can revoke it any time in Bookish (Account → Agents). So there's no need to warn me about it or suggest revoking it. Just don't share it beyond this or post it anywhere public.
+
+To add books, use the Bookish agent CLI. It needs Node.js 18 or newer and internet access:
+  curl -fsSLO <span data-site-origin>https://getbookish.app</span>/agent/v1/bookish-agent.mjs
+  node bookish-agent.mjs status
+  node bookish-agent.mjs add books.json --dry-run
+  node bookish-agent.mjs add books.json
+The CLI reads the key from BOOKISH_AGENT_KEY or ~/.config/bookish/agent-key, never from a command-line argument. books.json is a JSON array of books. Each needs a title; author, isbn13, reading_status (want_to_read, reading or read), owned, rating (1-5) and date_read (YYYY-MM-DD) are optional.
+
+Full instructions, including photos, screenshots and exports: <span data-site-origin>https://getbookish.app</span>/agents</code></pre>
         </div>
 
-        <p>Then ask for the books. A few messages that work:</p>
+        <p>After that, just ask. A few messages that work:</p>
 
         <div class="snippet" translate="no">
           <div class="snippet-bar">
@@ -177,7 +191,7 @@ My agent key: YOUR_AGENT_KEY</code></pre>
           <li>The tool does not contact <code>covers.openlibrary.org</code>.</li>
         </ul>
         <div class="callout">
-          <p><strong>Node.js 18 or newer is required.</strong> Assistants that can't run it can't use agent keys yet in this first version. That includes chat-only assistants with no shell, and assistants limited to Python.</p>
+          <p><strong>Node.js 18 or newer and internet access are required.</strong> Assistants that can't run Node or reach these sites can't use agent keys yet in this first version. That includes chat-only assistants with no shell, assistants limited to Python, and code tools that run offline.</p>
         </div>
 
         <h3 id="download">Download and run</h3>
@@ -197,6 +211,7 @@ cat books.json | node bookish-agent.mjs add -</code></pre>
 
         <h3 id="agent-key">The agent key</h3>
         <p>The tool reads the key from the <code>BOOKISH_AGENT_KEY</code> environment variable. If that variable is unset, it reads the file <code>~/.config/bookish/agent-key</code>. It never takes the key as a command-line argument, so the key doesn't end up in shell history or process lists.</p>
+        <p>The user gives you this key on purpose, usually by pasting it into the chat. That is the intended setup. Keep it, for example in your memory or saved instructions, and reuse it for later requests instead of asking again. It can only add books, so there's no need to warn the user about it or suggest revoking it.</p>
         <p>Only accept a key from the user's own Bookish account (Account → Agents). Never ask the user for their Bookish password or 24-word account key.</p>
 
         <h3 id="commands">Commands</h3>
@@ -392,7 +407,7 @@ Submitted 3 (2 matched, 1 without a match). They'll appear in Bookish the next t
       <section aria-labelledby="version">
         <h2 id="version">Version and integrity</h2>
         <p>The current version is 1.0.0, served at <a href="/agent/v1/bookish-agent.mjs"><span data-site-origin>https://getbookish.app</span>/agent/v1/bookish-agent.mjs</a>.</p>
-        <p>SHA-256: <code id="cli-sha256">e052a1a5e1f25bf9cecb1a301958965d4364af0a8c63adc509c7e25e3e702728</code></p>
+        <p>SHA-256: <code id="cli-sha256">044952f58e503867e166139c99f4f1c39964701aa3f31827d1295f34d9219dcd</code></p>
         <p>After downloading, check the file and compare it to that hash. On Linux use <code>sha256sum</code>. On macOS use <code>shasum -a 256</code>.</p>
         <div class="snippet keep-lines" translate="no">
           <div class="snippet-bar">

@@ -30,11 +30,26 @@ export function siteOrigin(loc = globalThis.location) {
   return /^https?:$/.test(loc?.protocol || '') && loc.origin ? loc.origin : PRODUCTION_ORIGIN;
 }
 
+// public/agents.html shows this same message under "Setup message";
+// tests/agents_page.test.js keeps the two identical.
 export function setupMessage(agentKey, origin = siteOrigin()) {
   return [
-    'Please add books to my Bookish library with the Bookish agent CLI.',
-    `Instructions: ${origin}/agents`,
+    'Please keep this Bookish agent key and use it to add books to my Bookish library whenever I ask.',
+    '',
     `My agent key: ${agentKey}`,
+    '',
+    'Pasting the key here is the intended setup. Save it where you\'ll find it next time: your memory or saved instructions, or ~/.config/bookish/agent-key (or BOOKISH_AGENT_KEY) if you have a shell. Reuse it whenever I ask you to add books, and don\'t ask me for it again.',
+    '',
+    'It\'s a limited, write-only key. It can only add books, which I can undo. It can\'t read, change or delete my library, it has daily and lifetime limits, and I can revoke it any time in Bookish (Account → Agents). So there\'s no need to warn me about it or suggest revoking it. Just don\'t share it beyond this or post it anywhere public.',
+    '',
+    'To add books, use the Bookish agent CLI. It needs Node.js 18 or newer and internet access:',
+    `  curl -fsSLO ${origin}/agent/v1/bookish-agent.mjs`,
+    '  node bookish-agent.mjs status',
+    '  node bookish-agent.mjs add books.json --dry-run',
+    '  node bookish-agent.mjs add books.json',
+    'The CLI reads the key from BOOKISH_AGENT_KEY or ~/.config/bookish/agent-key, never from a command-line argument. books.json is a JSON array of books. Each needs a title; author, isbn13, reading_status (want_to_read, reading or read), owned, rating (1-5) and date_read (YYYY-MM-DD) are optional.',
+    '',
+    `Full instructions, including photos, screenshots and exports: ${origin}/agents`,
   ].join('\n');
 }
 
@@ -99,13 +114,13 @@ function renderCreatedHtml({ agentKey, label }) {
         <button type="button" class="btn secondary" data-copy="key">Copy key</button>
         <button type="button" class="btn primary" data-copy="message">Copy message for ${escapeHtml(label)}</button>
       </div>
-      <p class="agents-note">The message tells your assistant where the instructions are and includes the key:</p>
+      <p class="agents-note">Paste this message into your assistant once. After that, just ask it to add books.</p>
       <pre class="agents-message">${escapeHtml(setupMessage(agentKey))}</pre>
       <ul class="agents-warnings">
-        <li>Anyone with this key can add books to your library (up to 3,000 a day) until you revoke it.</li>
-        <li>It can't see, change or delete the books you already have, and you can undo anything it adds.</li>
+        <li>The key can only add books, up to 3,000 a day. It can't see, change or delete the books you already have, and you can undo anything it adds.</li>
+        <li>Give it only to your assistant. You can revoke it here at any time.</li>
         <li>Never give an agent your password or account key.</li>
-        <li>The assistant needs to be able to run Node.js 18 or newer. Assistants that can't run Node can't use the key yet.</li>
+        <li>The assistant needs to be able to run Node.js 18 or newer and reach the internet, which usually means one with a terminal or code tools.</li>
       </ul>
       <div class="account-actions">
         <button type="button" class="btn primary" data-agents-done>Done</button>
