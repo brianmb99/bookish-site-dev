@@ -1,5 +1,5 @@
 // sw.js - basic PWA service worker
-const VERSION='v549';
+const VERSION='v550';
 const CACHE_NAME='bookish-precache-'+VERSION;
 const PRECACHE=[
   '/',
@@ -44,9 +44,23 @@ self.addEventListener('message',e=>{
   if(e.data==='SKIP_WAITING'){ self.skipWaiting(); }
   if(e.data==='GET_VERSION' && e.ports?.[0]){ e.ports[0].postMessage(VERSION); }
 });
+// Chrome won't let an accepted update take over while this worker still has a
+// fetch event open, and unloading the page doesn't end it. Never leave
+// respondWith waiting on a stalled network request.
+const NETWORK_TIMEOUT_MS=8000;
+const MAX_NETWORK_WAIT_MS=15000;
+const MAX_UNCACHED_WAIT_MS=30000;
+function withTimeout(promise,ms){ let t; return Promise.race([promise,new Promise((_,reject)=>{ t=setTimeout(()=>reject(new Error('timeout')),ms); })]).finally(()=>clearTimeout(t)); }
 async function cachePut(req,res){ try{ const c=await caches.open(CACHE_NAME); await c.put(req,res); }catch(_){} }
-async function networkFirst(req){ try{ const net=await fetch(req); const copy=net.clone(); cachePut(req,copy); return net; } catch{ const cached=await caches.match(req); if(cached) return cached; return new Response('Offline',{status:503}); } }
-async function staleWhileRevalidate(req){ const cached=await caches.match(req); const fetchPromise=fetch(req).then(r=>{ cachePut(req,r.clone()); return r; }).catch(()=>cached); return cached||fetchPromise; }
+async function networkFirst(req){
+  const net=fetch(req).then(r=>{ cachePut(req,r.clone()); return r; });
+  net.catch(()=>{});
+  try{ return await withTimeout(net,NETWORK_TIMEOUT_MS); }
+  catch{ const cached=await caches.match(req); if(cached) return cached; }
+  try{ return await withTimeout(net,MAX_UNCACHED_WAIT_MS-NETWORK_TIMEOUT_MS); }
+  catch{ return new Response('Offline',{status:503}); }
+}
+async function staleWhileRevalidate(req){ const cached=await caches.match(req); const fetchPromise=fetch(req).then(r=>{ cachePut(req,r.clone()); return r; }); fetchPromise.catch(()=>{}); if(cached) return cached; return withTimeout(fetchPromise,MAX_NETWORK_WAIT_MS).catch(()=>undefined); }
 self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET') return;
   const url=new URL(e.request.url);
@@ -55,7 +69,7 @@ self.addEventListener('fetch',e=>{
     return;
   }
   if(url.origin===location.origin){
-    if(url.pathname.startsWith('/fonts/')){ e.respondWith(caches.match(e.request).then(c=>c||fetch(e.request))); return; }
+    if(url.pathname.startsWith('/fonts/')){ e.respondWith(caches.match(e.request).then(c=>c||withTimeout(fetch(e.request),MAX_UNCACHED_WAIT_MS))); return; }
     if(url.pathname.startsWith('/icons/')){ e.respondWith(staleWhileRevalidate(e.request)); return; }
     if(url.pathname.startsWith('/covers/')||/\.(jpg|png|webp)$/i.test(url.pathname)){ e.respondWith(staleWhileRevalidate(e.request)); return; }
     // All same-origin JS/CSS: network-first so SW updates always serve fresh code

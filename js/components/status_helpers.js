@@ -101,13 +101,22 @@ export function showUpdateReadyToast(options = {}) {
     documentRef: options.document,
   });
 
-  toast.querySelector('.toast-action-btn')?.addEventListener('click', () => {
-    const btn = toast.querySelector('.toast-action-btn');
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'Updating...';
+  const btn = toast.querySelector('.toast-action-btn');
+  const message = toast.querySelector('.toast-message');
+  btn?.addEventListener('click', async () => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = 'Updating...';
+    let result;
+    try {
+      result = await options.onRefresh?.();
+    } catch (err) {
+      result = { ok: false, reason: err?.message || 'error' };
     }
-    options.onRefresh?.();
+    if (result?.ok !== false || !toast.isConnected) return;
+    if (message) message.textContent = "Update didn't finish";
+    btn.textContent = 'Try again';
+    btn.disabled = false;
   });
 
   return toast;
