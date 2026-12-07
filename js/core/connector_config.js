@@ -9,8 +9,8 @@
 // on dev alone, point the Worker's APP_ORIGIN at dev first.
 
 const CONNECTORS = {
-  'https://getbookish.app': null, // 'https://mcp.getbookish.app/mcp' once the Worker is live
-  'https://dev.getbookish.app': null, // the same 'https://mcp.getbookish.app/mcp'
+  'https://getbookish.app': 'https://mcp.getbookish.app/mcp',
+  'https://dev.getbookish.app': 'https://mcp.getbookish.app/mcp',
 };
 
 /** The connector's MCP URL for this app, or null when connecting assistants isn't available. */
