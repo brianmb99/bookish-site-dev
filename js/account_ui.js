@@ -344,7 +344,7 @@ function finishPostCreateAccount() {
   friendsRouter.maybeOpenPendingAcceptModal().catch(err =>
     console.warn('[Bookish:AccountUI] friends invite handler failed:', err?.message || err)
   );
-  connectRouter.maybeOpenPendingConnect({ freshAuth: true }).catch(err =>
+  connectRouter.maybeOpenPendingConnect().catch(err =>
     console.warn('[Bookish:AccountUI] connect handler failed:', err?.message || err)
   );
 }
@@ -416,7 +416,7 @@ function completePostSignIn() {
       console.warn('[Bookish:AccountUI] friends invite handler failed:', err?.message || err)
     );
     // Connecting an assistant (/connect) that sent the user here to sign in.
-    connectRouter.maybeOpenPendingConnect({ freshAuth: true }).catch(err =>
+    connectRouter.maybeOpenPendingConnect().catch(err =>
       console.warn('[Bookish:AccountUI] connect handler failed:', err?.message || err)
     );
     // Phase 5: engagement-milestone reminder. init() is idempotent

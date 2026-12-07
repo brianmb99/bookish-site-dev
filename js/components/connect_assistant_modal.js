@@ -1,10 +1,11 @@
 // connect_assistant_modal.js — "Let ChatGPT add books to your library?"
 // (docs/ASSISTANT_CONNECTOR_DESIGN.md §8.1). The invite-prompt pattern
 // (accept_invite_modal.js): a compact card on desktop, a bottom sheet on
-// touch. Allow mints an ordinary agent key named after the assistant and
-// hands it to this app's connector, which sends the user back to the
-// assistant. Cancel goes back with access_denied; closing (X, backdrop,
-// back, the logo) just stays in Bookish.
+// touch. Allow (being signed in is enough) mints an ordinary agent key named
+// after the assistant and hands it to this app's connector, which sends the
+// user back to the assistant; the key that assistant had before is then
+// revoked, so each assistant has one. Cancel goes back with access_denied;
+// closing (X, backdrop, back, the logo) just stays in Bookish.
 
 import { pushOverlayState, popOverlayState } from '../core/overlay_history.js';
 import { connectorEnabled, postToConnector } from '../core/connector_config.js';
@@ -12,7 +13,6 @@ import { clearPendingConnect } from '../core/connect_router.js';
 
 const MODAL_ID = 'connectAssistantModal';
 const CONTENT_ID = 'connectAssistantModalContent';
-const FRESH_AUTH_MS = 5 * 60 * 1000;
 const MAX_ACTIVE_KEYS = 10;
 
 let _isOpen = false;
@@ -83,7 +83,16 @@ function returnsTo(client) {
   return '';
 }
 
-function renderConsent(content, client, { onAllow, onCancel }) {
+function replacesLine(who, earlier) {
+  if (!earlier.length) return '';
+  const held = earlier.filter(k => k.holdForReview).reduce((n, k) => n + (k.waiting || 0), 0);
+  const text = held
+    ? `This replaces the earlier connection to ${who}, and discards the ${held === 1 ? 'book' : `${held} books`} from it waiting for your review.`
+    : `This replaces the earlier connection to ${who}.`;
+  return `<p class="invite-pane-helper">${escapeHtml(text)}</p>`;
+}
+
+function renderConsent(content, client, earlier, { onAllow, onCancel }) {
   const who = client.verified ? client.name : `“${client.name}”`;
   content.innerHTML = `
     <div class="invite-pane">
@@ -92,6 +101,7 @@ function renderConsent(content, client, { onAllow, onCancel }) {
         ${escapeHtml(who)} will be able to add books for you, from a photo, a screenshot or a list.
         It can't see, change or delete the books you already have, and you can undo anything it adds.
       </p>
+      ${replacesLine(who, earlier)}
       ${client.verified ? '' : `<p class="invite-pane-helper connect-unverified">Bookish can't confirm who made this app. Only allow it if you just added Bookish there.</p>`}
       <div class="security-overlay-error" data-error style="display:none;"></div>
       <div class="invite-actions invite-actions-split">
@@ -123,10 +133,6 @@ function showInlineError(content, text) {
   el.style.display = text ? 'block' : 'none';
 }
 
-function freshlySignedIn(pending) {
-  return !!(pending.promptedAt && pending.freshAuthAt && Date.now() - pending.freshAuthAt < FRESH_AUTH_MS);
-}
-
 function errorKind(err) {
   if (err?.code === 'expired') return 'expired';
   if (err?.code === 'invalid_request') return 'invalid';
@@ -140,13 +146,11 @@ function leaveTo(url, deps) {
 }
 
 /**
- * @param {{ request: string, promptedAt?: number, freshAuthAt?: number }} pending
+ * @param {{ request: string }} pending
  * @param {{
- *   agents?: { createKey: Function, revokeKey: Function },
- *   requestPassword?: Function,
- *   verifyPassword?: Function,
+ *   agents?: { createKey: Function, revokeKey: Function, keysForClient: Function, retireKeys: Function },
  *   navigate?: (url: string) => void,
- * }} [deps] defaults come from window.bookishApp and account_ui.js
+ * }} [deps] defaults come from window.bookishApp
  */
 export async function openConnectAssistantModal(pending, deps = {}) {
   if (!pending?.request || _isOpen) return;
@@ -176,6 +180,12 @@ export async function openConnectAssistantModal(pending, deps = {}) {
   }
   if (!_isOpen) return;
   const { client } = described;
+  const agents = deps.agents || window.bookishApp?.agents;
+  let earlier = [];
+  if (client.id && agents?.keysForClient) {
+    try { earlier = await agents.keysForClient(client.id); } catch { /* treat as a first connection */ }
+    if (!_isOpen) return;
+  }
 
   const onCancel = async () => {
     if (_busy) return;
@@ -192,35 +202,15 @@ export async function openConnectAssistantModal(pending, deps = {}) {
   const onAllow = async () => {
     if (_busy) return;
     showInlineError(content, '');
-    const ui = deps.requestPassword && deps.verifyPassword ? null : await import('../account_ui.js');
-    const requestPassword = deps.requestPassword || ui.requestPasswordConfirmation;
-    const verifyPassword = deps.verifyPassword || ui.verifyAccountPassword;
-    const agents = deps.agents || window.bookishApp?.agents;
     if (!agents) return showInlineError(content, "Bookish isn't ready yet. Try again in a moment.");
-
-    if (!freshlySignedIn(pending)) {
-      // The password card replaces the consent card rather than stacking on
-      // it (on phones the consent sheet would show beneath the centred card).
-      const card = modal.querySelector('.accept-invite-modal');
-      card.style.visibility = 'hidden';
-      let ok;
-      try {
-        ok = await requestPassword({
-          title: 'Confirm your password',
-          body: `Connecting ${client.name} creates an agent key for it, which needs your password.`,
-          confirmLabel: 'Allow',
-          submit: pw => verifyPassword(pw),
-        });
-      } finally {
-        card.style.visibility = '';
-      }
-      if (!ok || !_isOpen) return;
-    }
-
     setBusy(content, true, 'Connecting…');
     let created;
     try {
-      created = await agents.createKey({ label: client.name });
+      created = await agents.createKey({
+        label: client.name,
+        clientId: client.id,
+        holdForReview: earlier.some(k => k.holdForReview),
+      });
     } catch (err) {
       setBusy(content, false, 'Allow');
       if (err?.name === 'TarnRateLimitError' || err?.status === 429) return renderMessage(content, 'limit');
@@ -234,6 +224,7 @@ export async function openConnectAssistantModal(pending, deps = {}) {
       const { redirect_to: to } = await postToConnector('/oauth/approve', { request: pending.request, agent_key: created.agentKey });
       created.agentKey = null;
       renderLoading(content, `Returning to ${client.name}…`);
+      if (earlier.length) await agents.retireKeys(earlier).catch(() => {});
       leaveTo(to, deps);
     } catch (err) {
       created.agentKey = null;
@@ -244,7 +235,7 @@ export async function openConnectAssistantModal(pending, deps = {}) {
     }
   };
 
-  renderConsent(content, client, { onAllow, onCancel });
+  renderConsent(content, client, earlier, { onAllow, onCancel });
 }
 
 /** Close without answering the assistant (X, backdrop, back, the logo). */

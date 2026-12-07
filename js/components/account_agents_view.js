@@ -212,7 +212,7 @@ function renderKeyHtml(k, held) {
       <span><strong>Review before adding</strong><br/>Books wait here until you accept them.</span>
     </label>`}
     ${renderHeldHtml(held)}
-    <h3 class="agents-section-title">Added by this key</h3>
+    <h3 class="agents-section-title">Added by ${k.clientId ? escapeHtml(k.label) : 'this key'}</h3>
     ${renderBatchesHtml(k.batches || [])}
     ${k.revoked ? '' : `
     <div class="account-actions">

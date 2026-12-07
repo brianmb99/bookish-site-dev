@@ -21,6 +21,9 @@ export const LABEL_MAX = 64;
 // Tarn's 2,000 share-log publishes an hour.
 const PER_BOOK_SHARE_MAX = 20;
 const SNAPSHOT_EVERY = 250;
+// How long a reconnect waits for books the old key already sent to land
+// before revoking it (revoking deletes whatever is still waiting).
+const RETIRE_INGEST_WAIT_MS = 20_000;
 
 export function coverUrlFor(coverId) {
   return `https://covers.openlibrary.org/b/id/${coverId}-L.jpg?default=false`;
@@ -145,7 +148,7 @@ export function createAgentService({ tarnService, getBookRepo, getPublicBookIds,
     return s;
   }
 
-  return {
+  const service = {
     on(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -212,10 +215,11 @@ export function createAgentService({ tarnService, getBookRepo, getPublicBookIds,
     async listKeys() {
       const s = await ensureSession();
       if (!s) return [];
-      const [grants, settings, records] = await Promise.all([
+      const [grants, settings, records, connections] = await Promise.all([
         s.client.agentGrants.list(),
         s.client['agent-keys'].list(),
         s.engine._loadImports(true),
+        listConnections(s),
       ]);
       const live = new Set((getBookRepo()?.getAll() || []).map(e => e.bookId));
       const byId = new Map(settings.map(k => [k.grantId, k]));
@@ -250,14 +254,59 @@ export function createAgentService({ tarnService, getBookRepo, getPublicBookIds,
           lastUsedAt: null, hasLocalKey: false, ...keyStats(records, live, k.grantId),
         });
       }
-      return out.sort((a, b) => (a.revoked - b.revoked) || ((b.createdAt || 0) - (a.createdAt || 0)));
+      const clientOf = new Map(connections.map(c => [c.grantId, c.clientId]));
+      for (const k of out) if (clientOf.has(k.grantId)) k.clientId = clientOf.get(k.grantId);
+      return foldReconnects(out).sort((a, b) => (a.revoked - b.revoked) || ((b.createdAt || 0) - (a.createdAt || 0)));
+    },
+
+    /** Active keys minted for an assistant connector client (OAuth client_id). */
+    async keysForClient(clientId) {
+      const s = await ensureSession();
+      if (!s || !clientId) return [];
+      const [grants, settings, connections] = await Promise.all([
+        s.client.agentGrants.list(),
+        s.client['agent-keys'].list(),
+        listConnections(s),
+      ]);
+      const mine = new Set(connections.filter(c => c.clientId === clientId).map(c => c.grantId));
+      const hold = new Map(settings.map(k => [k.grantId, !!k.holdForReview]));
+      return grants
+        .filter(g => !g.revoked_at && mine.has(g.grant_id))
+        .map(g => ({ grantId: g.grant_id, holdForReview: hold.get(g.grant_id) || false, waiting: g.waiting ?? 0 }));
     },
 
     /**
-     * Mint a key. The caller has already re-checked the account password.
-     * Returns the agent key string, which is shown once and never stored here.
+     * Revoke keys a reconnecting assistant replaced. Books they already sent
+     * are added first unless held for review; held books go with the key.
+     * Returns the grant ids it revoked; never throws.
      */
-    async createKey({ label, holdForReview = false }) {
+    async retireKeys(keys) {
+      if (!keys?.length) return [];
+      if (keys.some(k => k.waiting > 0 && !k.holdForReview)) {
+        let timer;
+        await Promise.race([
+          service.runIngest(),
+          new Promise(resolve => { timer = setTimeout(resolve, RETIRE_INGEST_WAIT_MS); }),
+        ]);
+        clearTimeout(timer);
+      }
+      const revoked = [];
+      for (const k of keys) {
+        try {
+          await service.revokeKey(k.grantId);
+          revoked.push(k.grantId);
+        } catch (err) {
+          onWarn('[Bookish:Agents] revoking a replaced key failed:', err?.message || err);
+        }
+      }
+      return revoked;
+    },
+
+    /**
+     * Mint a key. Returns the agent key string, which is handed over once and
+     * never stored here. `clientId` ties a connector key to its assistant.
+     */
+    async createKey({ label, holdForReview = false, clientId = null }) {
       const s = await ensureSession();
       if (!s) throw new Error('Sign in to create an agent key');
       const clean = String(label || '').trim().slice(0, LABEL_MAX);
@@ -269,6 +318,16 @@ export function createAgentService({ tarnService, getBookRepo, getPublicBookIds,
         await s.client['agent-keys'].create(rec, { idempotencyKey: `agent-key:${grant.grant_id}` });
       } catch (err) {
         onWarn('[Bookish:Agents] saving key settings failed:', err?.message || err);
+      }
+      if (clientId && s.client['agent-connections']) {
+        try {
+          await s.client['agent-connections'].create(
+            { grantId: grant.grant_id, clientId: String(clientId), connectedAt: rec.createdAt },
+            { idempotencyKey: `agent-connection:${grant.grant_id}` },
+          );
+        } catch (err) {
+          onWarn('[Bookish:Agents] saving the assistant connection failed:', err?.message || err);
+        }
       }
       return { grantId: grant.grant_id, agentKey: grant.agent_key, label: clean };
     },
@@ -295,4 +354,38 @@ export function createAgentService({ tarnService, getBookRepo, getPublicBookIds,
       return res;
     },
   };
+  return service;
+}
+
+async function listConnections(s) {
+  return s.client['agent-connections'] ? s.client['agent-connections'].list() : [];
+}
+
+/**
+ * One row per connected assistant: an assistant's revoked earlier keys fold
+ * into its current key (or its newest, if none is active), keeping their
+ * batches undoable. Two active keys for one assistant stay separate rows, so
+ * both can still be revoked.
+ */
+function foldReconnects(keys) {
+  const byClient = new Map();
+  for (const k of keys) {
+    if (!k.clientId) continue;
+    if (!byClient.has(k.clientId)) byClient.set(k.clientId, []);
+    byClient.get(k.clientId).push(k);
+  }
+  const folded = new Set();
+  for (const group of byClient.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => (a.revoked - b.revoked) || ((b.createdAt || 0) - (a.createdAt || 0)));
+    const [head] = group;
+    const earlier = group.filter(k => k !== head && k.revoked);
+    if (!earlier.length) continue;
+    head.batches = [head, ...earlier].flatMap(k => k.batches).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+    head.added = [head, ...earlier].reduce((n, k) => n + k.added, 0);
+    head.lastAddedAt = head.batches.find(b => b.liveBookIds.length)?.addedAt ?? null;
+    head.replacedGrantIds = earlier.map(k => k.grantId);
+    for (const k of earlier) folded.add(k);
+  }
+  return keys.filter(k => !folded.has(k));
 }

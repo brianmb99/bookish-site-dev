@@ -4,11 +4,13 @@
 // Setting the URL for an origin is the whole switch: Account → Agents and
 // /agents lead with "Add Bookish to your assistant", and /connect consent
 // works. While it's null, both stay exactly as they were (manual keys + CLI).
-// Releases promote dev byte-for-byte, so dev can be enabled alone.
+// One Worker serves both sites, and it opens consent on its APP_ORIGIN
+// (getbookish.app), so connecting needs that origin's entry set too. To trial
+// on dev alone, point the Worker's APP_ORIGIN at dev first.
 
 const CONNECTORS = {
   'https://getbookish.app': null, // 'https://mcp.getbookish.app/mcp' once the Worker is live
-  'https://dev.getbookish.app': null, // 'https://mcp-dev.getbookish.app/mcp' if a dev Worker exists
+  'https://dev.getbookish.app': null, // the same 'https://mcp.getbookish.app/mcp'
 };
 
 /** The connector's MCP URL for this app, or null when connecting assistants isn't available. */

@@ -46,19 +46,13 @@ export function captureConnectFromUrl(win = window) {
   try { win.history.replaceState(null, '', '/'); } catch { /* the stash is the bridge */ }
 }
 
-/**
- * Open the consent dialog if a request is pending and the user is signed in.
- * Call after each auth change; `freshAuth` marks a sign-in or account
- * creation that just happened inside this flow (Allow then skips the
- * password check, like creating a key right after signing in).
- */
-export async function maybeOpenPendingConnect({ freshAuth = false } = {}) {
+/** Open the consent dialog if a request is pending and the user is signed in. Call after each auth change. */
+export async function maybeOpenPendingConnect() {
   const pending = readPendingConnect();
   if (!pending || !tarnService.isLoggedIn()) return;
-  if (freshAuth && pending.promptedAt) writePendingConnect({ ...pending, freshAuthAt: Date.now() });
   try {
     const mod = await import('../components/connect_assistant_modal.js');
-    await mod.openConnectAssistantModal(readPendingConnect() || pending);
+    await mod.openConnectAssistantModal(pending);
   } catch (err) {
     console.error('[Bookish:Connect] failed to open the consent dialog:', err);
   }
@@ -71,7 +65,6 @@ export async function maybePromptSignInForConnect() {
   if (!pending) return false;
   const accountUI = await waitForAccountUI(3000);
   if (!accountUI?.openAccountModal) return false;
-  writePendingConnect({ ...pending, promptedAt: Date.now() });
   try {
     await accountUI.openAccountModal('signin');
     return true;

@@ -141,6 +141,19 @@ export const bookishSchema = defineSchema({
         revokedAt: 'number?',
       },
     },
+    // Which assistant (OAuth client_id) the connector minted a key for
+    // (docs/ASSISTANT_CONNECTOR_DESIGN.md), so reconnecting it replaces its
+    // earlier key. Its own collection rather than a field on agent-keys:
+    // reads drop unknown fields, so an older app updating an agent-keys
+    // record would silently erase the new field. Never shared.
+    'agent-connections': {
+      primaryKey: 'grantId',
+      fields: {
+        grantId: 'string',
+        clientId: 'string',
+        connectedAt: 'number',
+      },
+    },
   },
 });
 
