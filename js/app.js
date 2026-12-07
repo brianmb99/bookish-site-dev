@@ -22,6 +22,7 @@ import { applyCoverCropToImage, normalizeCoverCrop, serializeCoverCrop } from '.
 import { getFieldPref, setFieldPref } from './core/field_prefs.js';
 import * as subscription from './core/subscription.js';
 import * as friendsRouter from './core/friends_router.js';
+import * as connectRouter from './core/connect_router.js';
 import * as accountKeyReminder from './core/account_key_reminder.js';
 import * as storageProtection from './core/storage_protection.js';
 import { debugLog } from './core/debug_log.js';
@@ -51,6 +52,8 @@ import { initAgentNotices } from './components/agent_notices.js';
 // so a reload after signup doesn't lose the link. Stashes in sessionStorage;
 // the accept-invite modal is opened after auth completes.
 friendsRouter.captureInviteFromUrl();
+// Connecting an assistant: /connect#r=<request> from the connector Worker.
+connectRouter.captureConnectFromUrl();
 
 // --- Version logging (always visible in console) ---
 {
@@ -1464,8 +1467,10 @@ refreshHeaderAuthState();
 window.addEventListener('popstate', () => {
   if (!isStandalone) return;
   if (consumeSuppressFlag()) return;
-  // Close topmost visible overlay (search takeover > notes > modal > account > friends > wtr)
-  if (omniboxController.isSearchTakeoverActive()) {
+  // Close topmost visible overlay (connect dialog > search takeover > notes > modal > account > friends > wtr)
+  if (document.getElementById('connectAssistantModal')?.style.display === 'flex') {
+    import('./components/connect_assistant_modal.js').then(m => m.closeConnectAssistantModal(true)).catch(() => {});
+  } else if (omniboxController.isSearchTakeoverActive()) {
     closeSearchTakeover(true);
   } else if (notesOverlay && notesOverlay.style.display === 'flex') {
     closeNotesOverlay(true);
@@ -1500,6 +1505,10 @@ function goHome(){
   closeConfirmDialog();
   closePromptDialog();
   let closed = 0;
+  if (document.getElementById('connectAssistantModal')?.style.display === 'flex') {
+    import('./components/connect_assistant_modal.js').then(m => m.closeConnectAssistantModal(true)).catch(() => {});
+    closed++;
+  }
   if (notesOverlay && notesOverlay.style.display === 'flex') { closeNotesOverlay(true); closed++; }
   if (modal && modal.classList.contains('active')) { closeModal(true); closed++; }
   const accountModal = document.getElementById('accountModal');
@@ -3155,6 +3164,9 @@ async function initCacheLayer(){
       friendsRouter.maybeOpenPendingAcceptModal().catch(err =>
         console.warn('[Bookish] Friends invite handler failed:', err?.message || err)
       );
+      connectRouter.maybeOpenPendingConnect().catch(err =>
+        console.warn('[Bookish] Connect handler failed:', err?.message || err)
+      );
       // Phase 5: engagement-milestone reminder. Increment the session
       // counter (idempotent within a page life) and render the banner if
       // the user qualifies (Model B + ≥2 sessions + ≥5 books + not
@@ -3169,6 +3181,9 @@ async function initCacheLayer(){
       // fire the accept modal.
       friendsRouter.maybePromptSignupForInvite().catch(err =>
         console.warn('[Bookish] Friends signup prompt failed:', err?.message || err)
+      );
+      connectRouter.maybePromptSignInForConnect().catch(err =>
+        console.warn('[Bookish] Connect sign-in prompt failed:', err?.message || err)
       );
     }
   } catch(err) {

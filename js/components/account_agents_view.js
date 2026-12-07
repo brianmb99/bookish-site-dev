@@ -3,7 +3,9 @@
 // Key list, create (password re-entry, key shown once), per-key page with
 // "Review before adding", held books (Accept all / Discard all), batches with
 // Undo, and Revoke. All data and actions come through `deps.agents`
-// (core/agent_service.js) so the view stays testable.
+// (core/agent_service.js) so the view stays testable. With `deps.connectorUrl`
+// set, the list leads with "Add Bookish to your assistant" and manual keys
+// move under "For scripts and power users" (docs/ASSISTANT_CONNECTOR_DESIGN.md §8.2).
 
 import { renderAccountSubView } from './account_subview.js';
 import { escapeHtml } from './book_card.js';
@@ -63,7 +65,7 @@ function keySummary(k) {
   return parts.join(' · ');
 }
 
-function renderKeyListHtml(keys) {
+function renderKeyListHtml(keys, connectorUrl) {
   const active = keys.filter(k => !k.revoked);
   const rows = keys.map(k => `
     <button type="button" class="account-hub-row agent-key-row${k.revoked ? ' is-revoked' : ''}" data-grant-id="${escapeHtml(k.grantId)}">
@@ -74,13 +76,42 @@ function renderKeyListHtml(keys) {
       <span class="account-hub-chevron" aria-hidden="true">&rarr;</span>
     </button>`).join('');
   const atLimit = active.length >= MAX_ACTIVE_KEYS;
+  const limitNote = atLimit ? `<p class="agents-note">You have ${MAX_ACTIVE_KEYS} active keys, the most allowed. Revoke one to create another.</p>` : '';
+  if (connectorUrl) {
+    return `
+    <p class="agents-intro">Connect ChatGPT, Claude or another assistant so it can add books to your library, from a photo of a bookshelf, a screenshot or a list. It can't see, change or delete the books you already have, and you can undo anything it adds. <a href="/agents" target="_blank" rel="noopener">How it works</a></p>
+    <div class="account-hub-list" aria-label="Connected assistants">${rows || '<p class="agents-empty">No assistants connected yet.</p>'}</div>
+    <div class="account-actions">
+      <button type="button" class="btn primary" data-agents-add ${atLimit ? 'disabled' : ''}>Add Bookish to your assistant</button>
+    </div>
+    ${limitNote}
+    <p class="agents-power"><button type="button" class="btn-link" data-agents-create ${atLimit ? 'disabled' : ''}>For scripts and power users</button></p>
+  `;
+  }
   return `
     <p class="agents-intro">Give an AI assistant a key so it can add books to your library, from a photo of a bookshelf, a screenshot or a list. It can't see, change or delete the books you already have, and you can undo anything it adds. <a href="/agents" target="_blank" rel="noopener">How it works</a></p>
     <div class="account-hub-list" aria-label="Agent keys">${rows || '<p class="agents-empty">No agent keys yet.</p>'}</div>
     <div class="account-actions">
       <button type="button" class="btn primary" data-agents-create ${atLimit ? 'disabled' : ''}>Connect an AI agent</button>
     </div>
-    ${atLimit ? `<p class="agents-note">You have ${MAX_ACTIVE_KEYS} active keys, the most allowed. Revoke one to create another.</p>` : ''}
+    ${limitNote}
+  `;
+}
+
+function renderAddAssistantHtml(connectorUrl) {
+  return `
+    <div class="agents-connect">
+      <p class="agents-intro">Add this address as a connector in your assistant. Bookish then opens and asks you to allow it.</p>
+      <pre class="agents-key" data-connector-url>${escapeHtml(connectorUrl)}</pre>
+      <div class="account-actions agents-copy-row">
+        <button type="button" class="btn primary" data-copy-url>Copy address</button>
+      </div>
+      <h3 class="agents-section-title">Claude</h3>
+      <p class="agents-note">Customize → Connectors → + Add → Add custom connector. Paste the address, choose Add, then Connect. Works on every Claude plan.</p>
+      <h3 class="agents-section-title">ChatGPT</h3>
+      <p class="agents-note">On chatgpt.com: Plugins → + → Add custom MCP server. Paste the address, choose OAuth, then Create as a plugin and Connect. Adding books needs a Business, Enterprise or Edu plan for now.</p>
+      <p class="agents-note"><a href="/agents#assistant" target="_blank" rel="noopener">Full steps and other assistants</a></p>
+    </div>
   `;
 }
 
@@ -202,10 +233,12 @@ function renderKeyHtml(k, held) {
  *   toast?: (msg: string) => void,
  *   onWarn?: (...a: any[]) => void,
  *   initialGrantId?: string,
+ *   connectorUrl?: string | null,
  * }} deps
  */
 export function renderAgentsView(content, deps) {
-  const { agents, onBack, toast = () => {}, onWarn = console.warn } = deps;
+  const { agents, onBack, toast = () => {}, onWarn = console.warn, connectorUrl = null } = deps;
+  const subtitle = connectorUrl ? 'Assistants that can add books for you' : 'AI assistants that can add books for you';
   let keys = [];
   let view = null;
   let openGrantId = null;
@@ -235,18 +268,34 @@ export function renderAgentsView(content, deps) {
   }
 
   async function showList() {
-    show('Agents', 'AI assistants that can add books for you', '<p class="agents-note">Loading…</p>', null, onBack);
+    show('Agents', subtitle, '<p class="agents-note">Loading…</p>', null, onBack);
     try {
       await load();
     } catch {
       show('Agents', null, '<p class="agents-note">Couldn\'t load your agent keys. Check your connection and try again.</p>', null, onBack);
       return;
     }
-    show('Agents', 'AI assistants that can add books for you', renderKeyListHtml(keys), panel => {
+    show('Agents', subtitle, renderKeyListHtml(keys, connectorUrl), panel => {
+      panel.querySelector('[data-agents-add]')?.addEventListener('click', showAddAssistant);
       panel.querySelector('[data-agents-create]')?.addEventListener('click', showCreate);
       panel.querySelectorAll('.agent-key-row').forEach(btn =>
         btn.addEventListener('click', () => showKey(btn.dataset.grantId)));
     }, onBack);
+  }
+
+  function showAddAssistant() {
+    show('Add Bookish to your assistant', null, renderAddAssistantHtml(connectorUrl), panel => {
+      const btn = panel.querySelector('[data-copy-url]');
+      btn?.addEventListener('click', async () => {
+        try {
+          await deps.copyText(connectorUrl);
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = 'Copy address'; }, 1500);
+        } catch {
+          toast('Couldn\'t copy. Select the address and copy it instead.');
+        }
+      });
+    });
   }
 
   function showCreate() {

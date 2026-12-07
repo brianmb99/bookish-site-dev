@@ -5456,6 +5456,11 @@ body.modal-open{overscroll-behavior-y:contain;touch-action:pan-y}
    the blurred background layer. */
 #inviteModal,
 #acceptInviteModal{ z-index:5700; }
+/* Connect an assistant (/connect): above the account sheet, below the
+   password check (.security-overlay) that Allow can open. */
+#connectAssistantModal{ z-index:1100; }
+#connectAssistantModal .invite-pane h2{padding-right:28px}
+.connect-unverified{color:var(--color-text-primary)}
 .invite-modal,
 .accept-invite-modal{
   background:var(--color-bg-elevated, var(--color-bg-base));
@@ -6894,8 +6899,10 @@ body.modal-open{overscroll-behavior-y:contain;touch-action:pan-y}
 .agents-toggle{display:flex;align-items:flex-start;gap:10px;font-size:.84rem;line-height:1.4;color:var(--color-text-secondary);cursor:pointer}
 .agents-toggle input{margin-top:3px;flex:0 0 auto}
 .agents-toggle strong{color:var(--color-text-primary)}
-.agents-created{display:flex;flex-direction:column;gap:12px}
-.agents-created p{margin:0}
+.agents-created,.agents-connect{display:flex;flex-direction:column;gap:12px}
+.agents-created p,.agents-connect p{margin:0}
+.agents-note a{color:var(--color-accent)}
+.agents-power{margin:4px 0 0;text-align:center}
 .agents-key,.agents-message{margin:0;padding:10px 12px;border:1px solid var(--color-border-default);border-radius:8px;background:rgba(15,17,20,.4);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.78rem;line-height:1.45;white-space:pre-wrap;word-break:break-all;user-select:all}
 .agents-message{word-break:break-word;user-select:text;color:var(--color-text-secondary)}
 .agents-copy-row{display:flex;gap:8px;flex-wrap:wrap}

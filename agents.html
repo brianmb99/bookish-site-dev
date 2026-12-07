@@ -67,7 +67,7 @@
   <main>
     <div class="page-header">
       <h1>Agents</h1>
-      <p>An agent key lets an AI assistant add books to your Bookish library. The assistant runs one command-line tool; Bookish adds the books the next time you open the app.</p>
+      <p data-connector-text="Connect ChatGPT, Claude or another assistant so it can add books to your Bookish library, from a photo of a bookshelf, a screenshot or a list.">An agent key lets an AI assistant add books to your Bookish library. The assistant runs one command-line tool; Bookish adds the books the next time you open the app.</p>
     </div>
 
     <article class="legal">
@@ -75,8 +75,9 @@
       <nav class="toc" aria-label="On this page">
         <p class="toc-label">On this page</p>
         <ol>
-          <li><a href="#connect">For people: connect an assistant</a></li>
-          <li><a href="#capabilities">What an agent key can and can't do</a></li>
+          <li data-connector hidden><a href="#assistant">Add Bookish to your assistant</a></li>
+          <li><a href="#connect" data-connector-text="For scripts and power users: an agent key">For people: connect an assistant</a></li>
+          <li><a href="#capabilities" data-connector-text="What an assistant can and can't do">What an agent key can and can't do</a></li>
           <li><a href="#cli">For assistants: using the CLI</a></li>
           <li><a href="#sources">Guidance by source</a></li>
           <li><a href="#limits">Limits and resuming</a></li>
@@ -85,8 +86,58 @@
         </ol>
       </nav>
 
+      <section aria-labelledby="assistant" data-connector hidden>
+        <h2 id="assistant">Add Bookish to your assistant</h2>
+        <p>Add Bookish as a connector in ChatGPT, Claude or another assistant that supports MCP. Then ask it to add books, or send it a photo of a bookshelf. There's no key to copy and nothing to install.</p>
+
+        <div class="snippet" translate="no">
+          <div class="snippet-bar">
+            <span class="snippet-label">Connector address</span>
+            <button type="button" class="copy-btn" hidden aria-label="Copy the connector address">Copy</button>
+          </div>
+          <pre><code><span data-connector-url>https://mcp.getbookish.app/mcp</span></code></pre>
+        </div>
+
+        <h3 id="claude">Claude</h3>
+        <ol>
+          <li>In Claude, open Customize → Connectors.</li>
+          <li>Choose + Add, then Add custom connector.</li>
+          <li>Paste the connector address and choose Add. Keep the sign-in option Claude detects.</li>
+          <li>Choose Connect. Bookish opens and asks: Let Claude add books to your library? Choose Allow.</li>
+        </ol>
+        <p>Custom connectors work on every Claude plan (the Free plan allows one), on the web, desktop and mobile apps once added.</p>
+
+        <h3 id="chatgpt">ChatGPT</h3>
+        <ol>
+          <li>On chatgpt.com, open Plugins, choose +, then Add custom MCP server.</li>
+          <li>Paste the connector address, choose OAuth, and accept the warning about custom servers.</li>
+          <li>Choose Create as a plugin, then Connect. Bookish opens and asks: Let ChatGPT add books to your library? Choose Allow.</li>
+        </ol>
+        <div class="callout">
+          <p><strong>Check your ChatGPT plan.</strong> OpenAI allows custom connectors that add or change things only on ChatGPT Business, Enterprise and Edu. On other plans ChatGPT can connect but only search, so it can't add books yet. Claude works on every plan.</p>
+        </div>
+
+        <h3 id="other-assistants">Other assistants</h3>
+        <p>Any assistant that supports remote MCP servers with sign-in can use the same address. Bookish shows its name as the app describes itself and notes that it can't confirm who made it.</p>
+
+        <h3 id="consent">What you're agreeing to</h3>
+        <p>Allow creates an agent key named after the assistant, for example Claude. It works like any other agent key (see below): it can only add books, you can undo anything it adds, and you can disconnect the assistant any time in Account → Agents. Bookish asks for your password unless you've just signed in.</p>
+
+        <h3 id="try">Messages to try</h3>
+        <p>After that, just ask:</p>
+        <ul>
+          <li>Add “The Left Hand of Darkness” by Ursula K. Le Guin to my Bookish want-to-read list.</li>
+          <li>Here's a photo of my bookshelf. Add every book you can read to Bookish as books I own.</li>
+          <li>These are screenshots of my Read shelf in another app. Add them to Bookish as read, with the dates and ratings.</li>
+        </ul>
+
+        <h3 id="connector-privacy">Privacy with a connector</h3>
+        <p>With a connector, the book details your assistant sends (titles, authors, ratings, notes) pass through Bookish's connector service on Cloudflare in plain text for the moment it takes to look them up on Open Library and encrypt them for your library. The service doesn't store or log them. From there they travel and wait encrypted exactly like books from the command-line tool. Your assistant's provider sees what you share with it, as with anything else you ask it.</p>
+      </section>
+
       <section aria-labelledby="connect">
-        <h2 id="connect">For people: connect an assistant</h2>
+        <h2 id="connect" data-connector-text="For scripts and power users: an agent key">For people: connect an assistant</h2>
+        <p data-connector hidden>If your assistant runs scripts or code tools and you'd rather not use a connector, or you're writing your own tool, you can give it an agent key instead. Everything below still works.</p>
         <p>Create an agent key in Bookish and paste the setup message into your assistant once. After that, just ask it to add books, or send it a photo of a bookshelf.</p>
         <p>Your assistant needs to be able to run Node.js 18 or newer and reach the internet, which usually means one with a terminal or code tools. A chat-only assistant, or one whose code tools are offline, can't use a key yet.</p>
 
@@ -166,14 +217,14 @@ Full instructions, including photos, screenshots and exports: <span data-site-or
       </section>
 
       <section aria-labelledby="capabilities">
-        <h2 id="capabilities">What an agent key can and can't do</h2>
-        <p>An agent key can only add books. It cannot:</p>
+        <h2 id="capabilities" data-connector-text="What an assistant can and can't do">What an agent key can and can't do</h2>
+        <p data-connector-text="An assistant, whether connected or using an agent key, can only add books. It cannot:">An agent key can only add books. It cannot:</p>
         <ul>
           <li>Read the library, so the assistant can't check what you already own.</li>
           <li>Edit or delete books.</li>
           <li>Change anything else on the account.</li>
         </ul>
-        <p>Books the assistant sends are end-to-end encrypted on the assistant's machine, with a public key only your Bookish app can open. Tarn, the server that stores them, keeps only the ciphertext.</p>
+        <p data-connector-text="Books are encrypted with a public key only your Bookish app can open before they're stored: by Bookish's connector service with a connector, or on the assistant's machine with the command-line tool. Tarn, the server that stores them, keeps only the ciphertext.">Books the assistant sends are end-to-end encrypted on the assistant's machine, with a public key only your Bookish app can open. Tarn, the server that stores them, keeps only the ciphertext.</p>
         <p>The next time you open Bookish, the app decrypts the books, checks them, skips ones already in the library, fetches covers, and adds them. A notice appears, for example "47 books added by Grok", with an Undo button. Undo removes that whole batch.</p>
         <p>You can turn on Review before adding for a key. Those books wait until you tap Accept all or Discard all.</p>
         <p>You can revoke a key at any time in Account → Agents. That stops it within seconds and discards anything still waiting.</p>
@@ -407,7 +458,7 @@ Submitted 3 (2 matched, 1 without a match). They'll appear in Bookish the next t
       <section aria-labelledby="version">
         <h2 id="version">Version and integrity</h2>
         <p>The current version is 1.0.0, served at <a href="/agent/v1/bookish-agent.mjs"><span data-site-origin>https://getbookish.app</span>/agent/v1/bookish-agent.mjs</a>.</p>
-        <p>SHA-256: <code id="cli-sha256">044952f58e503867e166139c99f4f1c39964701aa3f31827d1295f34d9219dcd</code></p>
+        <p>SHA-256: <code id="cli-sha256">0c788100d07a146978faad14371f0f028cec5d6e8bc18a428ceebd2235470536</code></p>
         <p>After downloading, check the file and compare it to that hash. On Linux use <code>sha256sum</code>. On macOS use <code>shasum -a 256</code>.</p>
         <div class="snippet keep-lines" translate="no">
           <div class="snippet-bar">
@@ -472,5 +523,6 @@ shasum -a 256 bookish-agent.mjs</code></pre>
   });
 })();
 </script>
+<script type="module" src="/js/agents_page.js"></script>
 </body>
 </html>

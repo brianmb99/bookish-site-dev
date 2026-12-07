@@ -36,7 +36,7 @@ export const EXIT = { OK: 0, INPUT: 1, KEY: 2, CAP: 3, NETWORK: 4 };
 const AGENT_KEY_PREFIX = 'tarnak1.';
 const HPKE_INFO = 'tarn-agent-inbox-v1';
 const MAX_ITEMS_PER_REQUEST = 100;
-const MAX_PLAINTEXT_BYTES = 8192 - 16;
+export const MAX_PLAINTEXT_BYTES = 8192 - 16;
 const ITEM_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const OL_MIN_INTERVAL_MS = 1100;
 const OL_ISBN_GROUP = 20;
@@ -189,6 +189,20 @@ export function sealItem(key, itemId, plaintext, { ephemeral } = {}) {
   const { privateKey, publicKey } = ephemeral || generateKeyPairSync('x25519');
   const pkE = Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url');
   const dh = diffieHellman({ privateKey, publicKey: x25519PublicKey(pkR) });
+  return sealItemWithKem(key, itemId, plaintext, { pkE, dh });
+}
+
+/**
+ * The rest of `sealItem` once the X25519 step is done: `pkE` is the fresh
+ * ephemeral public key and `dh` the shared secret with the inbox key, both 32
+ * raw bytes. For runtimes whose node:crypto lacks X25519 (Cloudflare Workers),
+ * which compute them with WebCrypto instead.
+ */
+export function sealItemWithKem(key, itemId, plaintext, { pkE, dh }) {
+  const pkR = Buffer.from(key.inboxPublicKey);
+  pkE = Buffer.from(pkE);
+  dh = Buffer.from(dh);
+  if (pkE.length !== 32 || dh.length !== 32) throw new Error('X25519 values must be 32 bytes');
 
   const kemContext = Buffer.concat([pkE, pkR]);
   const eaePrk = labeledExtract(KEM_SUITE, Buffer.alloc(0), 'eae_prk', dh);
@@ -443,7 +457,7 @@ export function deriveItemId(book, { sourceName = '', itemId } = {}) {
 
 function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
-export function createOpenLibrary({ base = DEFAULT_OPENLIBRARY, fetchImpl = fetch, sleep = delay, now = Date.now, minIntervalMs = OL_MIN_INTERVAL_MS } = {}) {
+export function createOpenLibrary({ base = DEFAULT_OPENLIBRARY, fetchImpl = fetch, sleep = delay, now = Date.now, minIntervalMs = OL_MIN_INTERVAL_MS, userAgent = USER_AGENT } = {}) {
   let nextAt = 0;
   async function getJson(pathAndQuery) {
     for (let attempt = 0; ; attempt++) {
@@ -455,7 +469,7 @@ export function createOpenLibrary({ base = DEFAULT_OPENLIBRARY, fetchImpl = fetc
       let res;
       try {
         res = await fetchImpl(`${base}${pathAndQuery}`, {
-          headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+          headers: { 'User-Agent': userAgent, Accept: 'application/json' },
           signal: controller.signal,
         });
       } catch (err) {
@@ -557,6 +571,8 @@ function applyMatch(entry, doc) {
   const { work_key: workKey, cover_id: coverId } = docMatch(doc);
   if (!workKey) return;
   const book = entry.book;
+  entry.matchedTitle = typeof doc.title === 'string' ? doc.title : null;
+  entry.matchedAuthor = Array.isArray(doc.author_name) && typeof doc.author_name[0] === 'string' ? doc.author_name[0] : null;
   if (book.work_key && book.work_key !== workKey) {
     entry.match = 'matched';
     return;
@@ -568,6 +584,14 @@ function applyMatch(entry, doc) {
 
 // ============ Tarn agent inbox ============
 
+/** The `bookish.book.add` item the app ingests, as UTF-8 bytes ready to seal. */
+export function itemPlaintext({ itemId, book, issuedAt, submissionId, source }) {
+  const payload = { kind: 'bookish.book.add', v: 1, item_id: itemId, issued_at: issuedAt, book };
+  if (submissionId) payload.submission_id = submissionId;
+  if (source) payload.source = source;
+  return Buffer.from(JSON.stringify(payload), 'utf8');
+}
+
 export class SubmitError extends Error {
   constructor(status, body) {
     super(body?.error ? String(body.error) : `HTTP ${status}`);
@@ -576,10 +600,10 @@ export class SubmitError extends Error {
   }
 }
 
-export async function submitItems({ api, key, items, fetchImpl = fetch }) {
+export async function submitItems({ api, key, items, fetchImpl = fetch, userAgent = USER_AGENT }) {
   const res = await fetchImpl(`${api.replace(/\/+$/, '')}/api/v1/agent-inbox/${key.grantId}/items`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key.secret}`, 'User-Agent': USER_AGENT },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key.secret}`, 'User-Agent': userAgent },
     body: JSON.stringify({ items }),
   });
   let body = null;
@@ -793,16 +817,7 @@ export async function runAdd(opts, deps) {
         out.line(`✗ row ${e.index}: ${e.invalid} — skipped`);
         continue;
       }
-      const payload = {
-        kind: 'bookish.book.add',
-        v: 1,
-        item_id: e.itemId,
-        issued_at: Math.floor(deps.now() / 1000),
-        book: e.book,
-      };
-      if (input.submissionId) payload.submission_id = input.submissionId;
-      if (input.source) payload.source = input.source;
-      const plaintext = Buffer.from(JSON.stringify(payload), 'utf8');
+      const plaintext = itemPlaintext({ itemId: e.itemId, book: e.book, issuedAt: Math.floor(deps.now() / 1000), submissionId: input.submissionId, source: input.source });
       const result = {
         index: e.index, title: e.book.title, author: e.book.author ?? null, item_id: e.itemId,
         status: e.match === 'lookup_failed' ? 'lookup_failed' : e.match === 'unmatched' ? 'unmatched' : 'matched',

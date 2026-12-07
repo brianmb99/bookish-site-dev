@@ -12,6 +12,8 @@ import { attachKeyboardHandler } from './core/keyboard_viewport.js';
 import { msToDateInputUtc } from './core/id_core.js';
 import * as friends from './core/friends.js';
 import * as friendsRouter from './core/friends_router.js';
+import * as connectRouter from './core/connect_router.js';
+import { connectorUrl } from './core/connector_config.js';
 import * as accountKeyReminder from './core/account_key_reminder.js';
 import { applySignInScopeHygiene, clearLastSyncedDlk, GUEST_SCOPE } from './core/account_scope.js';
 import { deleteTarnSdkLocalDbs } from './core/local_db_reset.js';
@@ -342,6 +344,9 @@ function finishPostCreateAccount() {
   friendsRouter.maybeOpenPendingAcceptModal().catch(err =>
     console.warn('[Bookish:AccountUI] friends invite handler failed:', err?.message || err)
   );
+  connectRouter.maybeOpenPendingConnect({ freshAuth: true }).catch(err =>
+    console.warn('[Bookish:AccountUI] connect handler failed:', err?.message || err)
+  );
 }
 
 // ============================================================================
@@ -409,6 +414,10 @@ function completePostSignIn() {
     // now that auth is ready.
     friendsRouter.maybeOpenPendingAcceptModal().catch(err =>
       console.warn('[Bookish:AccountUI] friends invite handler failed:', err?.message || err)
+    );
+    // Connecting an assistant (/connect) that sent the user here to sign in.
+    connectRouter.maybeOpenPendingConnect({ freshAuth: true }).catch(err =>
+      console.warn('[Bookish:AccountUI] connect handler failed:', err?.message || err)
     );
     // Phase 5: engagement-milestone reminder. init() is idempotent
     // within a page life — the session counter only increments on the
@@ -501,7 +510,7 @@ function showExportView(content) {
 // Creating an agent key re-checks the password. accountKey.view runs Tarn's
 // password step-up before fetching the stored key, so an account with no
 // stored key (Model A) still gets a real password check.
-async function verifyAccountPassword(password) {
+export async function verifyAccountPassword(password) {
   try {
     await tarnService.accountKey.view({ password });
   } catch (err) {
@@ -524,6 +533,7 @@ function showAgentsView(content, initialGrantId) {
     copyText: text => navigator.clipboard.writeText(text),
     toast: msg => showStatusToast(msg, { durationMs: 3000 }),
     onWarn: (...args) => console.warn(...args),
+    connectorUrl: connectorUrl(),
   });
 }
 
@@ -894,7 +904,7 @@ function shouldAutoFocusInlineAccountInput() {
  * }} opts
  * @returns {Promise<string | T | null>}
  */
-function requestPasswordConfirmation({ title, body, confirmLabel = 'Continue', autoFocusInput = 'desktop', submit }) {
+export function requestPasswordConfirmation({ title, body, confirmLabel = 'Continue', autoFocusInput = 'desktop', submit }) {
   return new Promise((resolve) => {
     const overlay = createOverlay('security-password-overlay');
     overlay.innerHTML = `
