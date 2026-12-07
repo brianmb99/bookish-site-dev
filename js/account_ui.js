@@ -56,6 +56,7 @@ import {
   startChangeCredentialsFlow as startChangeCredentialsFlowModule,
 } from './components/account_credentials_flow.js';
 import { openPromptDialog } from './components/prompt_dialog.js';
+import { onFormSubmit } from './components/form_submit.js';
 import * as statusHelpers from './components/status_helpers.js';
 
 // Track the swipe-dismiss cleanup so we can detach on close.
@@ -908,7 +909,7 @@ export function requestPasswordConfirmation({ title, body, confirmLabel = 'Conti
   return new Promise((resolve) => {
     const overlay = createOverlay('security-password-overlay');
     overlay.innerHTML = `
-      <div class="security-overlay-card" role="dialog" aria-modal="true" tabindex="-1">
+      <form class="security-overlay-card" role="dialog" aria-modal="true" tabindex="-1" novalidate>
         <h2 class="security-overlay-title">${escapeHtml(title)}</h2>
         <p class="security-overlay-body">${escapeHtml(body)}</p>
         <div class="form-group">
@@ -921,9 +922,9 @@ export function requestPasswordConfirmation({ title, body, confirmLabel = 'Conti
         <div class="security-overlay-error" data-error style="display:none;"></div>
         <div class="security-overlay-actions">
           <button type="button" class="btn secondary" data-cancel>Cancel</button>
-          <button type="button" class="btn primary" data-confirm disabled>${escapeHtml(confirmLabel)}</button>
+          <button type="submit" class="btn primary" data-confirm disabled>${escapeHtml(confirmLabel)}</button>
         </div>
-      </div>
+      </form>
     `;
     document.body.appendChild(overlay);
 
@@ -948,14 +949,7 @@ export function requestPasswordConfirmation({ title, body, confirmLabel = 'Conti
     input.addEventListener('input', () => {
       confirmBtn.disabled = input.value.length === 0;
     });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !confirmBtn.disabled) {
-        e.preventDefault();
-        confirmBtn.click();
-      }
-    });
-
-    confirmBtn.addEventListener('click', async () => {
+    onFormSubmit(card, confirmBtn, async () => {
       const pw = input.value;
       if (!submit) {
         cleanupAndResolve(pw);

@@ -1,5 +1,7 @@
 // account_auth_flows.js - Signed-out account auth form rendering and wiring.
 
+import { onFormSubmit } from './form_submit.js';
+
 const SVG_EYE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
 const SVG_EYE_OFF = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
 const SVG_SHIELD = `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>`;
@@ -140,7 +142,7 @@ export function renderCreateAccountForm(content, deps = {}) {
   } = deps;
 
   content.innerHTML = `
-    <div class="auth-form auth-form-create">
+    <form class="auth-form auth-form-create" novalidate>
       <div class="auth-header">
         <div class="auth-icon">${SVG_SHIELD}</div>
         <h2>Create Your Account</h2>
@@ -184,7 +186,7 @@ export function renderCreateAccountForm(content, deps = {}) {
         By creating an account, you agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.
       </div>
 
-      <button id="createAccountBtn" class="btn primary auth-submit" disabled>
+      <button type="submit" id="createAccountBtn" class="btn primary auth-submit" disabled>
         Create Account
       </button>
 
@@ -195,9 +197,10 @@ export function renderCreateAccountForm(content, deps = {}) {
         Already have an account?
         <a href="#" id="switchToSignIn">Sign in</a>
       </div>
-    </div>
+    </form>
   `;
 
+  const form = content.querySelector('form.auth-form');
   const emailInput = content.querySelector('#acctEmail');
   const displayNameInput = content.querySelector('#acctDisplayName');
   const passwordInput = content.querySelector('#acctPassword');
@@ -256,7 +259,7 @@ export function renderCreateAccountForm(content, deps = {}) {
 
   emailInput.addEventListener('input', validate);
 
-  createBtn.addEventListener('click', async () => {
+  onFormSubmit(form, createBtn, async () => {
     const email = emailInput.value.trim().toLowerCase();
     const displayName = cleanDisplayName(displayNameInput.value);
     const password = passwordInput.value;
@@ -374,7 +377,7 @@ export function renderForgotPasswordForm(content, deps = {}) {
   } = deps;
 
   content.innerHTML = `
-    <div class="auth-form auth-form-recover">
+    <form class="auth-form auth-form-recover" novalidate>
       <div class="auth-header">
         <div class="auth-icon">${SVG_SHIELD}</div>
         <h2>Reset Your Password</h2>
@@ -414,7 +417,7 @@ export function renderForgotPasswordForm(content, deps = {}) {
         <span class="field-match" id="recoverConfirmHint"></span>
       </div>
 
-      <button id="recoverBtn" class="btn primary auth-submit" disabled>
+      <button type="submit" id="recoverBtn" class="btn primary auth-submit" disabled>
         Reset Password &amp; Sign In
       </button>
 
@@ -428,9 +431,10 @@ export function renderForgotPasswordForm(content, deps = {}) {
       <div class="auth-note">
         Don’t have your account key? Without it, a password can’t be reset — that’s what keeps your books private, even from us.
       </div>
-    </div>
+    </form>
   `;
 
+  const form = content.querySelector('form.auth-form');
   const emailInput = content.querySelector('#recoverEmail');
   const keyInput = content.querySelector('#recoverAccountKey');
   const passwordInput = content.querySelector('#recoverPassword');
@@ -482,7 +486,7 @@ export function renderForgotPasswordForm(content, deps = {}) {
     validate();
   });
 
-  recoverBtn.addEventListener('click', async () => {
+  onFormSubmit(form, recoverBtn, async () => {
     const email = emailInput.value.trim().toLowerCase();
     const accountKey = normalizeAccountKeyInput(keyInput.value);
     const password = passwordInput.value;
@@ -525,7 +529,7 @@ export function renderSignInForm(content, deps = {}) {
   } = deps;
 
   content.innerHTML = `
-    <div class="auth-form">
+    <form class="auth-form" novalidate>
       <div class="auth-header">
         <div class="auth-icon">${SVG_USER}</div>
         <h2>Welcome Back</h2>
@@ -546,7 +550,7 @@ export function renderSignInForm(content, deps = {}) {
         <div class="auth-forgot"><a href="#" id="forgotPasswordLink">Forgot password?</a></div>
       </div>
 
-      <button id="signInBtn" class="btn primary auth-submit" disabled>
+      <button type="submit" id="signInBtn" class="btn primary auth-submit" disabled>
         Sign In
       </button>
 
@@ -563,9 +567,10 @@ export function renderSignInForm(content, deps = {}) {
         Don't have an account?
         <a href="#" id="switchToCreate">Create one</a>
       </div>
-    </div>
+    </form>
   `;
 
+  const form = content.querySelector('form.auth-form');
   const emailInput = content.querySelector('#signInEmail');
   const passwordInput = content.querySelector('#signInPassword');
   const signInBtn = content.querySelector('#signInBtn');
@@ -583,7 +588,7 @@ export function renderSignInForm(content, deps = {}) {
   emailInput.addEventListener('input', validate);
   passwordInput.addEventListener('input', validate);
 
-  signInBtn.addEventListener('click', async () => {
+  onFormSubmit(form, signInBtn, async () => {
     const email = emailInput.value.trim().toLowerCase();
     const password = passwordInput.value;
 
@@ -690,7 +695,7 @@ export function renderSignInForm(content, deps = {}) {
 export function promptStalePasskeyRepair(content) {
   return new Promise((resolve) => {
     content.innerHTML = `
-      <div class="auth-form">
+      <form class="auth-form" novalidate>
         <div class="auth-header">
           <div class="auth-icon">${SVG_SHIELD}</div>
           <h2>Just a moment</h2>
@@ -710,16 +715,17 @@ export function promptStalePasskeyRepair(content) {
           </div>
         </div>
 
-        <button id="staleRepairBtn" class="btn primary auth-submit" disabled>
+        <button type="submit" id="staleRepairBtn" class="btn primary auth-submit" disabled>
           Continue
         </button>
 
         <div class="auth-switch">
           <button type="button" class="btn-link" id="staleRepairCancel">Cancel</button>
         </div>
-      </div>
+      </form>
     `;
 
+    const form = content.querySelector('form.auth-form');
     const emailInput = content.querySelector('#staleRepairEmail');
     const pwInput = content.querySelector('#staleRepairPassword');
     const btn = content.querySelector('#staleRepairBtn');
@@ -741,7 +747,7 @@ export function promptStalePasskeyRepair(content) {
       resolve(val);
     };
 
-    btn.addEventListener('click', () => {
+    onFormSubmit(form, btn, () => {
       const username = emailInput.value.trim().toLowerCase();
       const password = pwInput.value;
       if (!username || !password) return;

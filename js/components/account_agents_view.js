@@ -9,6 +9,7 @@
 
 import { renderAccountSubView } from './account_subview.js';
 import { escapeHtml } from './book_card.js';
+import { onFormSubmit } from './form_submit.js';
 
 export const MAX_ACTIVE_KEYS = 10;
 export const LABEL_MAX = 64;
@@ -306,8 +307,7 @@ export function renderAgentsView(content, deps) {
       const errorEl = panel.querySelector('[data-error]');
       input.addEventListener('input', () => { submit.disabled = !input.value.trim(); });
       panel.querySelector('[data-agents-cancel]')?.addEventListener('click', showList);
-      form.addEventListener('submit', async e => {
-        e.preventDefault();
+      onFormSubmit(form, submit, async () => {
         const label = input.value.trim().slice(0, LABEL_MAX);
         if (!label) return;
         const holdForReview = panel.querySelector('#agentKeyHold').checked;
