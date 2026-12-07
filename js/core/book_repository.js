@@ -521,6 +521,57 @@ export class BookRepository {
     }
   }
 
+  /**
+   * Adopt books that agent ingest already wrote with batchCreate (and shared
+   * on its own schedule). `eids[i]` is records[i]'s Tarn Eid, so a later
+   * delete event from another device resolves to the cache row.
+   */
+  async applyAgentCreates(records, eids = []) {
+    for (let i = 0; i < records.length; i++) {
+      const record = records[i];
+      const existing = this._entries.find(e => e.bookId === record.bookId);
+      if (existing && existing.status === 'pending') continue;
+      const entry = {
+        ...record,
+        id: record.bookId,
+        status: 'confirmed',
+        pending: false,
+        seenRemote: true,
+        remoteBacked: true,
+        onArweave: false,
+        _committed: true,
+      };
+      if (eids[i]) {
+        entry._eid = eids[i];
+        this._eidIndex.set(eids[i], entry);
+      }
+      if (this._cache) await this._cache.putEntry(entry);
+      this._entries = this._entries.filter(e => e.bookId !== record.bookId);
+      this._entries.push(entry);
+    }
+    if (records.length) this._emitChange();
+  }
+
+  /**
+   * Hide books an agent-batch Undo is deleting. Agent ingest sends the
+   * tombstones itself (batchDelete, paced); the tombstoned cache row keeps a
+   * stale delta from bringing a book back before its delete lands.
+   */
+  async hideAgentRemoved(bookIds) {
+    const ids = new Set(bookIds);
+    const hit = this._entries.filter(e => e.bookId && ids.has(e.bookId));
+    for (const entry of hit) {
+      this._clearQueuedEdit(entry.bookId);
+      if (this._cache?.removeEditOp) await this._cache.removeEditOp(entry.bookId);
+      entry.status = 'tombstoned';
+      entry.tombstonedAt = Date.now();
+      if (this._cache) await this._cache.putEntry(entry);
+    }
+    if (!hit.length) return;
+    this._entries = this._entries.filter(e => !(e.bookId && ids.has(e.bookId)));
+    this._emitChange();
+  }
+
   async changeStatus(key, newStatus) {
     const entry = this.getById(key);
     if (!entry) return null;

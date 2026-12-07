@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Agents — Bookish</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+  <meta name="description" content="Create a Bookish agent key so an AI assistant can add books with the bookish-agent tool. Commands, input format, limits, and privacy."/>
+  <meta name="theme-color" content="#0f1114"/>
+  <meta name="view-transition" content="same-origin"/>
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/icon-192.png"/>
+  <link rel="preload" href="fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/static-pages.css"/>
+  <style>
+    .nav{flex-wrap:wrap;gap:12px 16px}
+    .nav-links{flex-wrap:wrap;justify-content:flex-end}
+    @media (max-width:599px){
+      .nav-links{width:100%;justify-content:flex-start}
+    }
+    .page-header p{max-width:36rem;margin-left:auto;margin-right:auto}
+    .legal h2{color:var(--color-accent);padding-bottom:12px;border-bottom:1px solid var(--color-border-subtle);margin-bottom:20px}
+    .legal h3{font-family:var(--font-body);font-size:1rem;font-weight:600;color:var(--color-text-primary);margin:26px 0 8px;scroll-margin-top:24px}
+    .legal p.toc-label{font-size:.8rem;font-weight:600;color:var(--color-text-muted);margin-bottom:8px}
+    .toc{margin:0 0 36px}
+    .toc ol{margin-bottom:0}
+    .legal .callout{background:var(--color-bg-surface);border:1px solid var(--color-border-subtle);border-radius:12px;padding:16px 18px;margin:0 0 16px}
+    .legal .callout p:last-child{margin-bottom:0}
+    .legal .callout strong{color:var(--color-accent)}
+    .legal dl{margin:0 0 14px}
+    .legal dt{font-weight:600;color:var(--color-text-primary);margin-top:12px}
+    .legal dt:first-child{margin-top:0}
+    .legal dd{margin:2px 0 0;color:var(--color-text-secondary);font-size:.95rem;line-height:1.65}
+    .snippet{margin:0 0 16px}
+    .snippet-bar{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:6px}
+    .snippet-label{font-size:.8rem;font-weight:600;color:var(--color-text-muted)}
+    .copy-btn{font-family:var(--font-body);font-size:.75rem;font-weight:600;line-height:1.2;color:var(--color-text-secondary);background:var(--color-bg-base);border:1px solid var(--color-border-default);border-radius:8px;padding:5px 10px;cursor:pointer}
+    .copy-btn:hover{color:var(--color-text-primary);border-color:var(--color-primary)}
+    .copy-btn:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+    .snippet pre{margin:0;padding:14px 16px;background:var(--color-bg-surface);border:1px solid var(--color-border-subtle);border-radius:12px;color:var(--color-text-primary);font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:.8125rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+    .snippet.keep-lines pre{white-space:pre;overflow-x:auto;overflow-wrap:normal}
+    .legal :not(pre)>code{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:.88em;color:var(--color-text-primary);background:var(--color-bg-surface);border:1px solid var(--color-border-subtle);border-radius:4px;padding:.05em .35em;overflow-wrap:anywhere}
+    .table-wrap{overflow-x:auto;margin:0 0 14px}
+    .legal table{width:100%;border-collapse:collapse;margin:0;font-size:.95rem}
+    .legal th,.legal td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid var(--color-border-subtle);color:var(--color-text-secondary);font-weight:400}
+    .legal th{color:var(--color-text-primary);font-weight:600}
+    .legal a{overflow-wrap:anywhere}
+  </style>
+</head>
+<body>
+
+<div class="page">
+
+  <!-- Nav -->
+  <nav class="nav" aria-label="Primary">
+    <a href="/" class="nav-brand">Bookish</a>
+    <div class="nav-links">
+      <a href="/about.html">About</a>
+      <span class="sep">|</span>
+      <a href="/faq.html">FAQ</a>
+      <span class="sep">|</span>
+      <a href="/forever.html">Forever</a>
+      <span class="sep">|</span>
+      <a href="/agents.html" class="active" aria-current="page">Agents</a>
+    </div>
+  </nav>
+
+  <main>
+    <div class="page-header">
+      <h1>Agents</h1>
+      <p>An agent key lets an AI assistant add books to your Bookish library. The assistant runs one command-line tool; Bookish adds the books the next time you open the app.</p>
+    </div>
+
+    <article class="legal">
+
+      <nav class="toc" aria-label="On this page">
+        <p class="toc-label">On this page</p>
+        <ol>
+          <li><a href="#connect">For people: connect an assistant</a></li>
+          <li><a href="#capabilities">What an agent key can and can't do</a></li>
+          <li><a href="#cli">For assistants: using the CLI</a></li>
+          <li><a href="#sources">Guidance by source</a></li>
+          <li><a href="#limits">Limits and resuming</a></li>
+          <li><a href="#privacy">Privacy</a></li>
+          <li><a href="#version">Version and integrity</a></li>
+        </ol>
+      </nav>
+
+      <section aria-labelledby="connect">
+        <h2 id="connect">For people: connect an assistant</h2>
+        <p>Create an agent key in Bookish, then paste it to your assistant with the setup message. This works with assistants that can run Node.js 18 or newer from a shell or code tool, such as Grok, ChatGPT, or Claude. A chat-only assistant can't use a key.</p>
+
+        <h3 id="create-key">Create an agent key</h3>
+        <ol>
+          <li>Open Account → Agents → Connect an AI agent.</li>
+          <li>Give the key a name, for example Grok. Bookish shows that name when books arrive. Turn on Review before adding if you want to approve each delivery first.</li>
+          <li>Enter your account password. Creating a key asks for it.</li>
+          <li>Copy the key. It is shown once. A key looks like <code>tarnak1.</code> followed by a long string.</li>
+        </ol>
+
+        <div class="callout">
+          <p><strong>Only the agent key.</strong> Give the assistant a key you created in your own Bookish Settings, and nothing else. Never give it your Bookish password or your 24-word account key. It should never ask for those.</p>
+        </div>
+
+        <h3 id="prompts">Messages to paste</h3>
+        <p>Paste this setup message first. Replace <code>&lt;agent key&gt;</code> with the key Bookish just showed you. Bookish shows this same message when a key is created.</p>
+
+        <div class="snippet" translate="no">
+          <div class="snippet-bar">
+            <span class="snippet-label">Setup message</span>
+            <button type="button" class="copy-btn" hidden aria-label="Copy the setup message">Copy</button>
+          </div>
+          <pre><code>Please add books to my Bookish library with the Bookish agent CLI.
+Instructions: https://getbookish.app/agents
+My agent key: &lt;agent key&gt;</code></pre>
+        </div>
+
+        <p>Then ask for the books. A few messages that work:</p>
+
+        <div class="snippet" translate="no">
+          <div class="snippet-bar">
+            <span class="snippet-label">Add this book</span>
+            <button type="button" class="copy-btn" hidden aria-label="Copy the add-this-book message">Copy</button>
+          </div>
+          <pre><code>Add "The Left Hand of Darkness" by Ursula K. Le Guin to my Bookish want-to-read list.</code></pre>
+        </div>
+
+        <div class="snippet" translate="no">
+          <div class="snippet-bar">
+            <span class="snippet-label">Bookshelf photo</span>
+            <button type="button" class="copy-btn" hidden aria-label="Copy the bookshelf photo message">Copy</button>
+          </div>
+          <pre><code>Here's a photo of my bookshelf. Add every book you can read to Bookish as books I own. Do a dry run first and show me anything you couldn't match before adding.</code></pre>
+        </div>
+
+        <div class="snippet" translate="no">
+          <div class="snippet-bar">
+            <span class="snippet-label">Screenshot from another app</span>
+            <button type="button" class="copy-btn" hidden aria-label="Copy the screenshot message">Copy</button>
+          </div>
+          <pre><code>These are screenshots of my 'Read' shelf in another app. Add them to Bookish as read, with the dates and ratings shown.</code></pre>
+        </div>
+
+        <div class="snippet" translate="no">
+          <div class="snippet-bar">
+            <span class="snippet-label">Export file</span>
+            <button type="button" class="copy-btn" hidden aria-label="Copy the export-file message">Copy</button>
+          </div>
+          <pre><code>Here's my Goodreads export (CSV). Import it into Bookish using the column mapping on getbookish.app/agents.</code></pre>
+        </div>
+
+        <p>The rest of this page is the instruction set your assistant follows. The setup message already links here.</p>
+      </section>
+
+      <section aria-labelledby="capabilities">
+        <h2 id="capabilities">What an agent key can and can't do</h2>
+        <p>An agent key can only add books. It cannot:</p>
+        <ul>
+          <li>Read the library, so the assistant can't check what you already own.</li>
+          <li>Edit or delete books.</li>
+          <li>Change anything else on the account.</li>
+        </ul>
+        <p>Books the assistant sends are end-to-end encrypted on the assistant's machine, with a public key only your Bookish app can open. Tarn, the server that stores them, keeps only the ciphertext.</p>
+        <p>The next time you open Bookish, the app decrypts the books, checks them, skips ones already in the library, fetches covers, and adds them. A notice appears, for example "47 books added by Grok", with an Undo button. Undo removes that whole batch.</p>
+        <p>You can turn on Review before adding for a key. Those books wait until you tap Accept all or Discard all.</p>
+        <p>You can revoke a key at any time in Settings → Agents. That stops it within seconds and discards anything still waiting.</p>
+        <p>Books an assistant adds are shared with friends the same way as books you add yourself.</p>
+      </section>
+
+      <section aria-labelledby="cli">
+        <h2 id="cli">For assistants: using the CLI</h2>
+        <p>Add books with <code>bookish-agent.mjs</code>. It is one file and has no dependencies. The only secret it needs is the agent key from the setup message.</p>
+
+        <h3 id="requirements">Requirements</h3>
+        <ul>
+          <li>Node.js 18 or newer.</li>
+          <li>Network access to <code>getbookish.app</code> (to download the tool), <code>openlibrary.org</code> (to look up books), and <code>api.tarn.dev</code> (to submit them).</li>
+          <li>The tool does not contact <code>covers.openlibrary.org</code>.</li>
+        </ul>
+        <div class="callout">
+          <p><strong>Node.js 18 or newer is required.</strong> Assistants that can't run it can't use agent keys yet in this first version. That includes chat-only assistants with no shell, and assistants limited to Python.</p>
+        </div>
+
+        <h3 id="download">Download and run</h3>
+        <p>Download the tool, set the key, check it, then add books. Try a dry run before a real submit. These commands are for a Unix shell. <code>tarnak1.…</code> stands in for the full key.</p>
+        <div class="snippet keep-lines" translate="no">
+          <div class="snippet-bar">
+            <span class="snippet-label">Download and run</span>
+            <button type="button" class="copy-btn" hidden aria-label="Copy the download and run commands">Copy</button>
+          </div>
+          <pre><code>curl -fsSLO https://getbookish.app/agent/v1/bookish-agent.mjs
+export BOOKISH_AGENT_KEY='tarnak1.…'      # or save the key to ~/.config/bookish/agent-key
+node bookish-agent.mjs status
+node bookish-agent.mjs add books.json --dry-run
+node bookish-agent.mjs add books.json
+cat books.json | node bookish-agent.mjs add -</code></pre>
+        </div>
+
+        <h3 id="agent-key">The agent key</h3>
+        <p>The tool reads the key from the <code>BOOKISH_AGENT_KEY</code> environment variable. If that variable is unset, it reads the file <code>~/.config/bookish/agent-key</code>. It never takes the key as a command-line argument, so the key doesn't end up in shell history or process lists.</p>
+        <p>Only accept a key from the user's own Bookish Settings. Never ask the user for their Bookish password or 24-word account key.</p>
+
+        <h3 id="commands">Commands</h3>
+        <dl>
+          <dt><code>status</code></dt>
+          <dd>Checks the key's format, confirms the key is active, and prints remaining capacity: books left in total, books left today, and how many more can wait. It also checks that it can reach Open Library.</dd>
+          <dt><code>add &lt;file&gt;</code> or <code>add -</code></dt>
+          <dd>Reads JSON from a file, or from standard input when the argument is <code>-</code>. Validates each book, looks it up on Open Library to get the Open Library work key and cover id, encrypts it, and submits in groups of up to 100. Prints one line per book: matched, no match (still added, without a cover), or skipped with a reason for an invalid row.</dd>
+        </dl>
+
+        <h3 id="flags">Flags</h3>
+        <dl>
+          <dt><code>--dry-run</code></dt>
+          <dd>Look up and report, and submit nothing. Recommended first for photos and screenshots, where misreads are common.</dd>
+          <dt><code>--from N</code></dt>
+          <dd>Start at the Nth book. N is 1-based. Used to resume after a limit.</dd>
+          <dt><code>--json</code></dt>
+          <dd>Machine-readable output.</dd>
+          <dt><code>--help</code></dt>
+          <dd>Usage.</dd>
+          <dt><code>--version</code></dt>
+          <dd>Tool version.</dd>
+        </dl>
+
+        <h3 id="input">Input format</h3>
+        <p><code>add</code> reads JSON. Pass either an array of books, or an object with a <code>books</code> array and optional labels. <code>submission_id</code> (up to 100 characters) and <code>source</code> are optional labels shown to the user in Settings. <code>source.name</code> is up to 50 characters, for example <code>photo</code>, <code>screenshot</code>, <code>goodreads</code>, <code>storygraph</code>, or <code>chat</code>. <code>source.ref</code> is up to 200 characters.</p>
+        <p>Book fields:</p>
+        <dl>
+          <dt><code>title</code></dt>
+          <dd>Required. Up to 500 characters.</dd>
+          <dt><code>author</code></dt>
+          <dd>Optional. Up to 300 characters.</dd>
+          <dt><code>isbn13</code></dt>
+          <dd>Optional. An ISBN-13. An ISBN-10 is also accepted.</dd>
+          <dt><code>work_key</code></dt>
+          <dd>Optional. An Open Library work key, such as <code>/works/OL20811345W</code>.</dd>
+          <dt><code>cover_id</code></dt>
+          <dd>Optional. An Open Library cover id, as a number.</dd>
+          <dt><code>format</code></dt>
+          <dd>Optional. <code>print</code>, <code>paperback</code>, <code>hardcover</code>, <code>ebook</code>, <code>audiobook</code>, <code>audio</code>, or <code>other</code>. Defaults to <code>print</code>.</dd>
+          <dt><code>readingStatus</code></dt>
+          <dd>Optional. <code>want_to_read</code>, <code>reading</code>, or <code>read</code>. Defaults to <code>want_to_read</code>.</dd>
+          <dt><code>dateRead</code></dt>
+          <dd>Optional. A date as <code>YYYY-MM-DD</code>.</dd>
+          <dt><code>readingStartedAt</code></dt>
+          <dd>Optional. A date as <code>YYYY-MM-DD</code>.</dd>
+          <dt><code>rating</code></dt>
+          <dd>Optional. A whole number from 1 to 5. Omit it when the book is unrated.</dd>
+          <dt><code>notes</code></dt>
+          <dd>Optional. Up to 5,000 characters. Very long notes may not fit: each encrypted book must be under 8 KiB.</dd>
+          <dt><code>tags</code></dt>
+          <dd>Optional. Up to 20 strings, each up to 50 characters.</dd>
+          <dt><code>owned</code></dt>
+          <dd>Optional. <code>true</code> or <code>false</code>.</dd>
+          <dt><code>item_id</code></dt>
+          <dd>Optional. A stable id for this book from this source. The tool derives one if it is missing, so re-running the same file is safe.</dd>
+        </dl>
+        <p>Anything else is ignored. Covers can't be uploaded, and URLs aren't accepted.</p>
+        <p>A complete example file:</p>
+        <div class="snippet keep-lines" translate="no">
+          <div class="snippet-bar">
+            <span class="snippet-label">Example books.json</span>
+            <button type="button" class="copy-btn" hidden aria-label="Copy the example JSON">Copy</button>
+          </div>
+          <pre><code>{
+  "submission_id": "shelf-photo-2026-12-07",
+  "source": { "name": "photo" },
+  "books": [
+    { "title": "Piranesi", "author": "Susanna Clarke", "readingStatus": "read", "dateRead": "2024-03-14", "rating": 5 },
+    { "title": "The Remains of the Day", "author": "Kazuo Ishiguro", "owned": true },
+    { "title": "Project Hail Mary", "author": "Andy Weir", "isbn13": "9780593135204", "readingStatus": "want_to_read" }
+  ]
+}</code></pre>
+        </div>
+
+        <h3 id="output">Output</h3>
+        <p>The tool prints one line per book. <code>✓</code> means Open Library matched the book; the line includes the work key and cover id. <code>✗</code> means there was no match; the book is still added, without a cover. An invalid row is skipped, and the line gives the reason. This sample is separate from the example file above:</p>
+        <div class="snippet keep-lines" translate="no">
+          <div class="snippet-bar">
+            <span class="snippet-label">Sample output</span>
+            <button type="button" class="copy-btn" hidden aria-label="Copy the sample output">Copy</button>
+          </div>
+          <pre><code>✓ Piranesi — Susanna Clarke                matched /works/OL20811345W, cover 10520611
+✓ The Remains of the Day — Kazuo Ishiguro  matched /works/OL1913034W, cover 8231856
+✗ Piranesl — Susana Clark                  no Open Library match; will be added without a cover
+Submitted 3 (2 matched, 1 without a match). They'll appear in Bookish the next time it's open.</code></pre>
+        </div>
+
+        <h3 id="exit-codes">Exit codes</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Code</th>
+                <th scope="col">Meaning</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>0</code></td>
+                <td>Success.</td>
+              </tr>
+              <tr>
+                <td><code>1</code></td>
+                <td>Bad input or usage.</td>
+              </tr>
+              <tr>
+                <td><code>2</code></td>
+                <td>The key is missing, malformed, wrong, or revoked.</td>
+              </tr>
+              <tr>
+                <td><code>3</code></td>
+                <td>A limit was reached. The output says which limit, and gives the exact <code>--from</code> value to resume with.</td>
+              </tr>
+              <tr>
+                <td><code>4</code></td>
+                <td>Network or server error.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="sources">
+        <h2 id="sources">Guidance by source</h2>
+        <p>Build the JSON from what you were given. Skip a book you can't read cleanly instead of guessing.</p>
+
+        <h3 id="source-one">A single book</h3>
+        <p>For "add this for me," send a one-item array. Include the author and the ISBN when you know them.</p>
+
+        <h3 id="source-photo">Bookshelf photos</h3>
+        <ul>
+          <li>Read every spine you can. Skip a spine you can't read, instead of guessing.</li>
+          <li>Set <code>source.name</code> to <code>photo</code>.</li>
+          <li>Run with <code>--dry-run</code> first. Show the user the no-matches, fix misreadings, then run for real.</li>
+          <li>Reading status is usually unknown. Ask the user, or omit <code>readingStatus</code>. It defaults to <code>want_to_read</code>.</li>
+          <li>For books on the user's own shelf, set <code>owned</code> to <code>true</code>.</li>
+        </ul>
+
+        <h3 id="source-screenshot">Screenshots from another reading app</h3>
+        <p>Treat screenshots the same way as photos. Set <code>source.name</code> to <code>screenshot</code>, and map that app's shelves to <code>readingStatus</code>. Run <code>--dry-run</code> first, show the no-matches, then add.</p>
+
+        <h3 id="source-export">Export files</h3>
+        <p>For a Goodreads export, a StoryGraph export, or a spreadsheet, parse the file yourself and write the JSON. For StoryGraph or a spreadsheet, map columns onto the book fields above. Skip a value you can't map.</p>
+        <p>Goodreads CSV:</p>
+        <ul>
+          <li><code>Title</code> → <code>title</code>. <code>Author</code> → <code>author</code>.</li>
+          <li>Exclusive Shelf <code>read</code> → <code>readingStatus</code> <code>read</code>. <code>currently-reading</code> → <code>reading</code>. <code>to-read</code> → <code>want_to_read</code>.</li>
+          <li><code>My Rating</code> of 0 → omit <code>rating</code>. Otherwise use that whole number.</li>
+          <li><code>Date Read</code> (<code>YYYY/MM/DD</code>) → <code>dateRead</code> as <code>YYYY-MM-DD</code>.</li>
+          <li><code>ISBN13</code> → <code>isbn13</code>, with the <code>="…"</code> wrapper stripped. An ISBN-10 is accepted in <code>isbn13</code> as well.</li>
+          <li><code>Bookshelves</code> → <code>tags</code>.</li>
+          <li><code>My Review</code> → <code>notes</code>.</li>
+          <li><code>Owned Copies</code> greater than 0 → <code>owned</code> set to <code>true</code>.</li>
+        </ul>
+        <p>Set <code>source.name</code> to <code>goodreads</code>.</p>
+      </section>
+
+      <section aria-labelledby="limits">
+        <h2 id="limits">Limits and resuming</h2>
+        <p>Each key has fixed limits. A request that would cross a limit is rejected as a whole. Nothing from that request is stored. The tool exits with code 3, says which limit was hit, and prints the exact <code>--from</code> value to resume with.</p>
+        <ul>
+          <li>10,000 books in total per key.</li>
+          <li>3,000 books per day per key. The day resets at 00:00 UTC.</li>
+          <li>At most 1,000 books waiting for the user's app at a time, per key.</li>
+          <li>At most 2,000 books waiting across all of an account's keys.</li>
+          <li>At most 100 books per request. The tool already submits in groups of up to 100.</li>
+          <li>Each encrypted book must be under 8 KiB. Very long notes may not fit.</li>
+        </ul>
+        <p>When the waiting limit is reached, the user needs to open Bookish so it can pick up the waiting books. While it is open it adds roughly 2,000 books an hour. Resume after that, with the <code>--from</code> value the tool printed.</p>
+        <p>When the daily limit is reached, resume after 00:00 UTC.</p>
+        <p>Re-running the same file is safe: books still waiting aren't submitted twice. Don't resubmit a book the user removed with Undo or delete, unless they ask. Resubmitting brings it back.</p>
+      </section>
+
+      <section aria-labelledby="privacy">
+        <h2 id="privacy">Privacy</h2>
+        <p>The tool sends titles, authors, and ISBNs to Open Library (<a href="https://openlibrary.org/">openlibrary.org</a>) to find matches. The requests go from the assistant's machine. It identifies itself with a User-Agent like <code>bookish-agent/1.0.0 (https://getbookish.app/agents; ops@getbookish.app)</code>, and it sends at most one request per second.</p>
+        <p>Tarn sees only ciphertext, sizes, and timing. It never sees titles or anything else about the books. The key itself can't read anything.</p>
+      </section>
+
+      <section aria-labelledby="version">
+        <h2 id="version">Version and integrity</h2>
+        <p>The current version is 1.0.0, served at <a href="https://getbookish.app/agent/v1/bookish-agent.mjs">https://getbookish.app/agent/v1/bookish-agent.mjs</a>.</p>
+        <p>SHA-256: <code id="cli-sha256">af28f1a67e914d55b8ba77ff23f31db0a0bfdf4d2dc9e25ca3e7bcb9fbdc6e66</code></p>
+        <p>After downloading, check the file and compare it to that hash. On Linux use <code>sha256sum</code>. On macOS use <code>shasum -a 256</code>.</p>
+        <div class="snippet keep-lines" translate="no">
+          <div class="snippet-bar">
+            <span class="snippet-label">Check the download</span>
+            <button type="button" class="copy-btn" hidden aria-label="Copy the checksum commands">Copy</button>
+          </div>
+          <pre><code>sha256sum bookish-agent.mjs
+shasum -a 256 bookish-agent.mjs</code></pre>
+        </div>
+        <p>The source is in the Bookish repository at <code>tools/agent/bookish-agent.mjs</code>. An npm package (<code>bookish-agent</code>) is planned but not yet published, so these instructions use the download URL.</p>
+      </section>
+
+    </article>
+  </main>
+
+  <!-- Footer -->
+  <footer class="about-footer">
+    <p>Bookish &bull; <a href="/about.html">About</a> &bull; <a href="/faq.html">FAQ</a> &bull; <a href="/forever.html">Forever</a> &bull; <a href="/privacy.html">Privacy</a> &bull; <a href="/terms.html">Terms</a></p>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  if (!navigator.clipboard || !navigator.clipboard.writeText) return;
+  document.querySelectorAll(".snippet").forEach(function (snippet) {
+    var code = snippet.querySelector("code");
+    var button = snippet.querySelector(".copy-btn");
+    if (!code || !button) return;
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      var label = button.getAttribute("aria-label");
+      navigator.clipboard.writeText(code.textContent).then(function () {
+        button.textContent = "Copied";
+        button.setAttribute("aria-label", "Copied");
+        window.setTimeout(function () {
+          button.textContent = "Copy";
+          button.setAttribute("aria-label", label);
+        }, 1600);
+      }).catch(function () {
+        button.textContent = "Copy failed";
+        button.setAttribute("aria-label", "Copy failed");
+        window.setTimeout(function () {
+          button.textContent = "Copy";
+          button.setAttribute("aria-label", label);
+        }, 1600);
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 import { initSyncManager, startSync, stopSync, getSyncStatusForUI, triggerSyncNow, markDirty } from './sync_manager.js';
 import * as tarnService from './core/tarn_service.js';
 import uiStatusManager from './ui_status_manager.js';
-import { getAccountStatus } from './account_ui.js';
+import { getAccountStatus, openAgentsView } from './account_ui.js';
 import { resizeImageToBase64 } from './core/image_utils.js';
 import { BookRepository, READING_STATUS, normalizeReadingStatus } from './core/book_repository.js';
 import { coverFitMode } from './core/search_core.js';
@@ -40,6 +40,9 @@ import { retryPendingProvisioning } from './components/account_auth_flows.js';
 import { deleteTarnSdkLocalDbs } from './core/local_db_reset.js';
 import { setLastSyncedDlk } from './core/account_scope.js';
 import { resolveBootScope } from './core/scope_core.js';
+import { createAgentService } from './core/agent_service.js';
+import { clearAgentLocalState } from './core/agent_local_store.js';
+import { initAgentNotices } from './components/agent_notices.js';
 
 // Friends invite-link routing (#118). Capture the invite parameters from
 // /invite/:token_id#:payload_key BEFORE anything else touches window.location
@@ -461,6 +464,13 @@ const reconcileConnectionsOncePerSession = createSessionReconciler({
   getPublicBookIds: livePublicBookIds,
   onWarn: (...a) => console.warn(...a),
 });
+// Agent write access: books an agent key sent are ingested after each
+// completed sync while the app is open (core/agent_service.js).
+const agentService = createAgentService({
+  tarnService,
+  getBookRepo: () => bookRepo,
+  getPublicBookIds: livePublicBookIds,
+});
 
 // Export for any external callers that need to force-clear auth state
 export function resetKeyState() {
@@ -515,6 +525,16 @@ function openModalWithHero(entry, cardEl){
   });
   const clearFlag = () => document.documentElement.classList.remove('modal-transitioning');
   transition.finished.then(clearFlag).catch(clearFlag);
+}
+
+function renderAgentAddedBy(entry){
+  const el = document.getElementById('agentAddedBy');
+  if(!el) return;
+  const by = entry?.bookId ? agentService.addedBy(entry.bookId) : null;
+  el.hidden = !by;
+  el.textContent = by
+    ? `Added by ${by.label || 'an agent'} on ${new Date(by.addedAt).toLocaleDateString(undefined, { year:'numeric', month:'short', day:'numeric' })}`
+    : '';
 }
 
 function openModal(entry, forceIntent){
@@ -591,6 +611,7 @@ function openModal(entry, forceIntent){
   // Reset transient UI surfaces
   if(statusMicrocopyEl){ statusMicrocopyEl.textContent=''; statusMicrocopyEl.classList.remove('visible'); }
   if(autosaveMicrocopyEl){ autosaveMicrocopyEl.textContent=''; autosaveMicrocopyEl.classList.remove('visible','error'); }
+  renderAgentAddedBy(entry);
   _renderSummaryRow();
 
   snapshotOriginal();
@@ -1064,6 +1085,7 @@ function dismissTransientUi(){
   document.body.classList.remove('empty-omnibox-active');
 }
 window.bookishApp={ openModal, clearBooks, showCoverLoaded, clearCoverPreview, render, changeReadingStatus, showShelfSkeletons, clearShelfSkeletons, getActiveEntryCount: ()=>activeEntryCount(), showStatusToast, dismissTransientUi, _autoSaveIfDirty: ()=>_autoSaveIfDirty(),
+  agents: agentService,
   // Test-only: synchronously inject an entry into the in-memory list and
   // re-render. Used by browser tests that need a deterministic card without
   // reaching through the network-bound search-and-save flow. NEVER called
@@ -2928,6 +2950,7 @@ async function initCacheLayer(){
       // (confirmed in production 2026-06-11). `tarn-blob-cache` goes with
       // it for privacy. Same trio as performLogout (account_ui.js).
       await deleteTarnSdkLocalDbs();
+      await clearAgentLocalState();
     }
 
     // #231: establish the per-account cache scope for this page life and
@@ -2981,6 +3004,7 @@ async function initCacheLayer(){
       if (event.phase === 'complete') {
         reconcileConnectionsOncePerSession()
           .catch(err => console.warn('[Bookish] share reconcile failed:', err?.message || err));
+        agentService.runIngest();
       }
       const banner = document.getElementById('syncProgressBanner');
       if (!banner) return;
@@ -3015,6 +3039,17 @@ async function initCacheLayer(){
           if (fillEl) fillEl.style.width = '0%';
         }, 400);
       }
+    });
+
+    initAgentNotices({
+      agents: agentService,
+      openReview: grantId => openAgentsView(grantId),
+      confirm: openConfirmDialog,
+      countEdited: ids => {
+        const set = new Set(ids);
+        return bookRepo.getAll().filter(e => set.has(e.bookId) && (e.modifiedAt || 0) > (e.createdAt || 0)).length;
+      },
+      showToast: msg => showStatusToast(msg, { durationMs: 4000 }),
     });
 
     // Load cached books immediately for instant display

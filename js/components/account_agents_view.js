@@ -1,0 +1,381 @@
+// account_agents_view.js — Settings → Agents (docs/AGENT_WRITE_ACCESS_DESIGN.md §6).
+//
+// Key list, create (password re-entry, key shown once), per-key page with
+// "Review before adding", held books (Accept all / Discard all), batches with
+// Undo, and Revoke. All data and actions come through `deps.agents`
+// (core/agent_service.js) so the view stays testable.
+
+import { renderAccountSubView } from './account_subview.js';
+import { escapeHtml } from './book_card.js';
+
+export const MAX_ACTIVE_KEYS = 10;
+export const LABEL_MAX = 64;
+const HELD_PREVIEW = 50;
+
+const dateFmt = ts => {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  } catch {
+    return '';
+  }
+};
+
+const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+export function setupMessage(agentKey) {
+  return [
+    'Please add books to my Bookish library with the Bookish agent CLI.',
+    'Instructions: https://getbookish.app/agents',
+    `My agent key: ${agentKey}`,
+  ].join('\n');
+}
+
+function keySummary(k) {
+  if (k.revoked) return `Revoked${k.added ? ` · ${plural(k.added, 'book')} added` : ''}`;
+  const parts = [];
+  if (k.waiting) parts.push(`${plural(k.waiting, 'book')} waiting`);
+  parts.push(`${plural(k.added || 0, 'book')} added`);
+  if (k.lastAddedAt) parts.push(`last ${dateFmt(k.lastAddedAt)}`);
+  if (k.holdForReview) parts.push('review on');
+  return parts.join(' · ');
+}
+
+function renderKeyListHtml(keys) {
+  const active = keys.filter(k => !k.revoked);
+  const rows = keys.map(k => `
+    <button type="button" class="account-hub-row agent-key-row${k.revoked ? ' is-revoked' : ''}" data-grant-id="${escapeHtml(k.grantId)}">
+      <span class="account-hub-row-main">
+        <span class="account-hub-row-title">${escapeHtml(k.label)}</span>
+        <span class="account-hub-row-desc">${escapeHtml(keySummary(k))}</span>
+      </span>
+      <span class="account-hub-chevron" aria-hidden="true">&rarr;</span>
+    </button>`).join('');
+  const atLimit = active.length >= MAX_ACTIVE_KEYS;
+  return `
+    <p class="agents-intro">Give an AI assistant a key so it can add books to your library, from a photo of a bookshelf, a screenshot or a list. It can't see, change or delete the books you already have, and you can undo anything it adds. <a href="/agents" target="_blank" rel="noopener">How it works</a></p>
+    <div class="account-hub-list" aria-label="Agent keys">${rows || '<p class="agents-empty">No agent keys yet.</p>'}</div>
+    <div class="account-actions">
+      <button type="button" class="btn primary" data-agents-create ${atLimit ? 'disabled' : ''}>Connect an AI agent</button>
+    </div>
+    ${atLimit ? `<p class="agents-note">You have ${MAX_ACTIVE_KEYS} active keys, the most allowed. Revoke one to create another.</p>` : ''}
+  `;
+}
+
+function renderCreateHtml() {
+  return `
+    <form class="agents-create" data-agents-create-form novalidate>
+      <div class="form-group">
+        <label for="agentKeyLabel">Name</label>
+        <input type="text" id="agentKeyLabel" maxlength="${LABEL_MAX}" placeholder="e.g. Grok" autocomplete="off" required />
+        <p class="agents-note">Shown when this agent adds books, e.g. "12 books added by Grok".</p>
+      </div>
+      <label class="agents-toggle">
+        <input type="checkbox" id="agentKeyHold" />
+        <span><strong>Review before adding</strong><br/>Books wait until you tap Accept all. Off: they're added the next time you open Bookish.</span>
+      </label>
+      <div class="security-overlay-error" data-error style="display:none;"></div>
+      <div class="account-actions">
+        <button type="button" class="btn secondary" data-agents-cancel>Cancel</button>
+        <button type="submit" class="btn primary" data-agents-submit disabled>Create key</button>
+      </div>
+    </form>
+  `;
+}
+
+function renderCreatedHtml({ agentKey, label }) {
+  return `
+    <div class="agents-created">
+      <p><strong>Copy this key now.</strong> Bookish won't show it again.</p>
+      <pre class="agents-key" data-agent-key>${escapeHtml(agentKey)}</pre>
+      <div class="account-actions agents-copy-row">
+        <button type="button" class="btn secondary" data-copy="key">Copy key</button>
+        <button type="button" class="btn primary" data-copy="message">Copy message for ${escapeHtml(label)}</button>
+      </div>
+      <p class="agents-note">The message tells your assistant where the instructions are and includes the key:</p>
+      <pre class="agents-message">${escapeHtml(setupMessage(agentKey))}</pre>
+      <ul class="agents-warnings">
+        <li>Anyone with this key can add books to your library (up to 3,000 a day) until you revoke it.</li>
+        <li>It can't see, change or delete the books you already have, and you can undo anything it adds.</li>
+        <li>Never give an agent your password or account key.</li>
+        <li>The assistant needs to be able to run Node.js 18 or newer. Assistants that can't run Node can't use the key yet.</li>
+      </ul>
+      <div class="account-actions">
+        <button type="button" class="btn primary" data-agents-done>Done</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderHeldHtml(held) {
+  if (!held) return '';
+  const n = held.entries.length;
+  const list = held.entries.slice(0, HELD_PREVIEW).map(e => `
+    <li><span class="agents-held-title">${escapeHtml(e.book.title)}</span>${e.book.author ? ` <span class="agents-held-author">${escapeHtml(e.book.author)}</span>` : ''}</li>`).join('');
+  const skipped = held.duplicate + held.invalid;
+  return `
+    <section class="agents-held" aria-label="Books waiting for review">
+      <h3>${n ? `${plural(n, 'book')} waiting for review` : 'Nothing new to add'}</h3>
+      ${n ? `<ul class="agents-held-list">${list}</ul>` : ''}
+      ${n > HELD_PREVIEW ? `<p class="agents-note">and ${(n - HELD_PREVIEW).toLocaleString()} more</p>` : ''}
+      ${skipped ? `<p class="agents-note">${plural(skipped, 'other item')} will be skipped (already in your library or not readable).</p>` : ''}
+      <div class="account-actions">
+        <button type="button" class="btn secondary" data-held="discard">Discard all</button>
+        ${n ? '<button type="button" class="btn primary" data-held="accept">Accept all</button>' : ''}
+      </div>
+    </section>
+  `;
+}
+
+function renderBatchesHtml(batches) {
+  if (!batches.length) return '<p class="agents-note">No books added yet.</p>';
+  return `<ul class="agents-batches">${batches.map(b => {
+    const sources = (b.sources || []).map(s => s.name).filter(Boolean);
+    const count = b.undoneAt
+      ? `Undone ${dateFmt(b.undoneAt)}`
+      : `${plural(b.liveBookIds.length, 'book')}${b.liveBookIds.length !== b.total ? ` of ${b.total.toLocaleString()}` : ''}`;
+    const canUndo = !b.undoneAt && b.liveBookIds.length > 0;
+    return `
+      <li class="agents-batch" data-import-id="${escapeHtml(b.importId)}">
+        <span class="agents-batch-main">
+          <span>${escapeHtml(dateFmt(b.addedAt))}${sources.length ? ` · ${escapeHtml(sources.slice(0, 3).join(', '))}` : ''}</span>
+          <span class="agents-note">${escapeHtml(count)}</span>
+        </span>
+        ${canUndo ? '<button type="button" class="btn secondary agents-undo" data-undo>Undo</button>' : ''}
+      </li>`;
+  }).join('')}</ul>`;
+}
+
+function renderKeyHtml(k, held) {
+  const usage = k.revoked ? '' : `<p class="agents-note">Today: ${k.itemsToday.toLocaleString()} of 3,000 · All time: ${k.itemsUsed.toLocaleString()} of 10,000${k.createdAt ? ` · Created ${dateFmt(k.createdAt)}` : ''}</p>`;
+  const noLocal = !k.revoked && k.hasLocalKey === false
+    ? '<p class="agents-note">This device can\'t open this key\'s books yet. They\'ll be added once your account finishes syncing.</p>' : '';
+  return `
+    ${usage}
+    ${noLocal}
+    ${k.revoked ? '' : `
+    <label class="agents-toggle">
+      <input type="checkbox" data-hold ${k.holdForReview ? 'checked' : ''} />
+      <span><strong>Review before adding</strong><br/>Books wait here until you accept them.</span>
+    </label>`}
+    ${renderHeldHtml(held)}
+    <h3 class="agents-section-title">Added by this key</h3>
+    ${renderBatchesHtml(k.batches || [])}
+    ${k.revoked ? '' : `
+    <div class="account-actions">
+      <button type="button" class="btn account-signout" data-revoke>Revoke key</button>
+    </div>`}
+  `;
+}
+
+/**
+ * @param {HTMLElement} content
+ * @param {{
+ *   agents: ReturnType<typeof import('../core/agent_service.js').createAgentService>,
+ *   onBack: () => void,
+ *   requestPassword: (o: object) => Promise<any>,
+ *   verifyPassword: (pw: string) => Promise<boolean>,
+ *   confirm: (o: object) => Promise<boolean>,
+ *   copyText: (text: string) => Promise<void>,
+ *   toast?: (msg: string) => void,
+ *   onWarn?: (...a: any[]) => void,
+ *   initialGrantId?: string,
+ * }} deps
+ */
+export function renderAgentsView(content, deps) {
+  const { agents, onBack, toast = () => {}, onWarn = console.warn } = deps;
+  let keys = [];
+
+  const show = (title, subtitle, bodyHtml, wire, back = showList) => {
+    renderAccountSubView(content, {
+      view: 'agents',
+      title,
+      subtitle,
+      bodyHtml,
+      onBack: back,
+      onAfterRender: wire,
+    });
+  };
+
+  async function load() {
+    try {
+      keys = await agents.listKeys();
+    } catch (err) {
+      onWarn('[Bookish:Agents] list failed:', err?.message || err);
+      throw err;
+    }
+  }
+
+  async function showList() {
+    show('Agents', 'AI assistants that can add books for you', '<p class="agents-note">Loading…</p>', null, onBack);
+    try {
+      await load();
+    } catch {
+      show('Agents', null, '<p class="agents-note">Couldn\'t load your agent keys. Check your connection and try again.</p>', null, onBack);
+      return;
+    }
+    show('Agents', 'AI assistants that can add books for you', renderKeyListHtml(keys), panel => {
+      panel.querySelector('[data-agents-create]')?.addEventListener('click', showCreate);
+      panel.querySelectorAll('.agent-key-row').forEach(btn =>
+        btn.addEventListener('click', () => showKey(btn.dataset.grantId)));
+    }, onBack);
+  }
+
+  function showCreate() {
+    show('Connect an AI agent', null, renderCreateHtml(), panel => {
+      const form = panel.querySelector('[data-agents-create-form]');
+      const input = panel.querySelector('#agentKeyLabel');
+      const submit = panel.querySelector('[data-agents-submit]');
+      const errorEl = panel.querySelector('[data-error]');
+      input.addEventListener('input', () => { submit.disabled = !input.value.trim(); });
+      panel.querySelector('[data-agents-cancel]')?.addEventListener('click', showList);
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const label = input.value.trim().slice(0, LABEL_MAX);
+        if (!label) return;
+        const holdForReview = panel.querySelector('#agentKeyHold').checked;
+        errorEl.style.display = 'none';
+        const verified = await deps.requestPassword({
+          title: 'Confirm your password',
+          body: 'Creating an agent key needs your password.',
+          confirmLabel: 'Create key',
+          submit: pw => deps.verifyPassword(pw),
+        });
+        if (!verified) return;
+        submit.disabled = true;
+        try {
+          const created = await agents.createKey({ label, holdForReview });
+          showCreated(created);
+        } catch (err) {
+          onWarn('[Bookish:Agents] create failed:', err?.message || err);
+          errorEl.textContent = err?.name === 'TarnRateLimitError' || err?.status === 429
+            ? `You already have ${MAX_ACTIVE_KEYS} agent keys. Revoke one to create another.`
+            : 'Couldn\'t create the key. Check your connection and try again.';
+          errorEl.style.display = 'block';
+          submit.disabled = false;
+        }
+      });
+      requestAnimationFrame(() => input.focus({ preventScroll: true }));
+    });
+  }
+
+  function showCreated(created) {
+    show(`Key for ${created.label}`, null, renderCreatedHtml(created), panel => {
+      panel.querySelectorAll('[data-copy]').forEach(btn => btn.addEventListener('click', async () => {
+        const text = btn.dataset.copy === 'key' ? created.agentKey : setupMessage(created.agentKey);
+        try {
+          await deps.copyText(text);
+          const was = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = was; }, 1500);
+        } catch {
+          toast('Couldn\'t copy. Select the text and copy it instead.');
+        }
+      }));
+      panel.querySelector('[data-agents-done]')?.addEventListener('click', () => {
+        created.agentKey = null;
+        showList();
+      });
+    }, showList);
+  }
+
+  async function showKey(grantId) {
+    let k = keys.find(x => x.grantId === grantId);
+    if (!k) {
+      await load().catch(() => {});
+      k = keys.find(x => x.grantId === grantId);
+      if (!k) return showList();
+    }
+    const held = agents.held().find(h => h.grantId === grantId) || null;
+    show(k.label, k.revoked ? 'Revoked' : null, renderKeyHtml(k, held), panel => wireKey(panel, k));
+  }
+
+  async function refreshKey(grantId) {
+    await load().catch(() => {});
+    return showKey(grantId);
+  }
+
+  function wireKey(panel, k) {
+    panel.querySelector('[data-hold]')?.addEventListener('change', async e => {
+      const on = e.target.checked;
+      e.target.disabled = true;
+      try {
+        await agents.setHold(k.grantId, on, k.label);
+        k.holdForReview = on;
+      } catch (err) {
+        onWarn('[Bookish:Agents] hold toggle failed:', err?.message || err);
+        e.target.checked = !on;
+        toast('Couldn\'t save. Try again.');
+      } finally {
+        e.target.disabled = false;
+      }
+    });
+
+    panel.querySelectorAll('[data-held]').forEach(btn => btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      if (btn.dataset.held === 'accept') {
+        // Adding can take a while under the write pacer; the batch notice
+        // reports progress.
+        agents.acceptHeld(k.grantId).catch(err => {
+          onWarn('[Bookish:Agents] accept failed:', err?.message || err);
+          toast('Couldn\'t add the books. Try again.');
+        });
+        panel.querySelector('.agents-held')?.remove();
+        return;
+      }
+      try {
+        await agents.discardHeld(k.grantId);
+        toast('Discarded');
+      } catch (err) {
+        onWarn('[Bookish:Agents] held action failed:', err?.message || err);
+        toast('Something went wrong. Try again.');
+      }
+      refreshKey(k.grantId);
+    }));
+
+    panel.querySelectorAll('[data-undo]').forEach(btn => btn.addEventListener('click', async () => {
+      const importId = btn.closest('[data-import-id]')?.dataset.importId;
+      const batch = (k.batches || []).find(b => b.importId === importId);
+      if (!batch) return;
+      const n = batch.liveBookIds.length;
+      const ok = await deps.confirm({
+        title: `Remove ${plural(n, 'book')}?`,
+        body: `This removes the ${plural(n, 'book')} ${k.label} added on ${dateFmt(batch.addedAt)}, including any you've edited since.`,
+        confirmLabel: 'Remove',
+      });
+      if (!ok) return;
+      btn.disabled = true;
+      try {
+        await agents.undo(importId);
+      } catch (err) {
+        onWarn('[Bookish:Agents] undo failed:', err?.message || err);
+        toast('Couldn\'t undo. Try again.');
+      }
+      refreshKey(k.grantId);
+    }));
+
+    panel.querySelector('[data-revoke]')?.addEventListener('click', async () => {
+      const waiting = k.waiting || 0;
+      const ok = await deps.confirm({
+        title: `Revoke ${k.label}?`,
+        body: `${k.label} won't be able to add books any more.${waiting ? ` ${plural(waiting, 'book')} still waiting will be discarded.` : ''} Books it already added stay unless you undo them.`,
+        confirmLabel: 'Revoke',
+      });
+      if (!ok) return;
+      try {
+        await agents.revokeKey(k.grantId);
+        toast(`${k.label} revoked`);
+      } catch (err) {
+        onWarn('[Bookish:Agents] revoke failed:', err?.message || err);
+        toast('Couldn\'t revoke. Try again.');
+      }
+      refreshKey(k.grantId);
+    });
+  }
+
+  if (deps.initialGrantId) {
+    load().then(() => showKey(deps.initialGrantId)).catch(() => showList());
+  } else {
+    showList();
+  }
+}

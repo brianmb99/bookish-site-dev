@@ -6874,3 +6874,36 @@ body.modal-open{overscroll-behavior-y:contain;touch-action:pan-y}
   box-shadow:none;
   outline:none;
 }
+
+/* ============================================================================
+   Agent write access: batch notices + Settings → Agents
+   ============================================================================ */
+.agent-notices{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9000;display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);pointer-events:none}
+.agent-notice{pointer-events:auto;max-width:100%;animation:agentNoticeIn .25s ease-out}
+.agent-notice.hiding{animation:agentNoticeOut .3s ease-in forwards}
+@keyframes agentNoticeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes agentNoticeOut{to{opacity:0;transform:translateY(8px)}}
+.agent-added-by{margin:4px 0 0;font-size:.78rem;color:var(--color-text-muted);text-align:center}
+.agents-intro,.agents-note,.agents-empty{margin:0;font-size:.82rem;line-height:1.45;color:var(--color-text-muted)}
+.agents-intro{color:var(--color-text-secondary)}
+.agents-intro a{color:var(--color-accent)}
+.agent-key-row.is-revoked .account-hub-row-title{color:var(--color-text-muted)}
+.agents-create{display:flex;flex-direction:column;gap:12px}
+.agents-toggle{display:flex;align-items:flex-start;gap:10px;font-size:.84rem;line-height:1.4;color:var(--color-text-secondary);cursor:pointer}
+.agents-toggle input{margin-top:3px;flex:0 0 auto}
+.agents-toggle strong{color:var(--color-text-primary)}
+.agents-created{display:flex;flex-direction:column;gap:12px}
+.agents-created p{margin:0}
+.agents-key,.agents-message{margin:0;padding:10px 12px;border:1px solid var(--color-border-default);border-radius:8px;background:rgba(15,17,20,.4);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.78rem;line-height:1.45;white-space:pre-wrap;word-break:break-all;user-select:all}
+.agents-message{word-break:break-word;user-select:text;color:var(--color-text-secondary)}
+.agents-copy-row{display:flex;gap:8px;flex-wrap:wrap}
+.agents-warnings{margin:0;padding-left:18px;font-size:.8rem;line-height:1.5;color:var(--color-text-secondary)}
+.agents-held{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--color-border-default);border-radius:8px;background:rgba(15,17,20,.26)}
+.agents-held h3,.agents-section-title{margin:0;font-size:.9rem;font-weight:600}
+.agents-held-list{margin:0;padding-left:18px;max-height:240px;overflow:auto;font-size:.82rem;line-height:1.5}
+.agents-held-author{color:var(--color-text-muted)}
+.agents-held .account-actions{display:flex;gap:8px;justify-content:flex-end}
+.agents-batches{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.agents-batch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:8px;font-size:.84rem}
+.agents-batch-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.agents-undo{flex:0 0 auto;min-height:34px;padding:6px 12px}

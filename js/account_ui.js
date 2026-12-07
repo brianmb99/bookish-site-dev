@@ -27,6 +27,8 @@ import { renderAccountSecurityView as renderAccountSecurityAccountView } from '.
 import { renderArchiveView as renderArchiveAccountView } from './components/account_archive_view.js';
 import { renderFriendsView as renderFriendsAccountView } from './components/account_friends_view.js';
 import { renderExportView as renderExportAccountView } from './components/account_export_view.js';
+import { renderAgentsView } from './components/account_agents_view.js';
+import { clearAgentLocalState } from './core/agent_local_store.js';
 import {
   humanizePasskeySigninError,
   promptStalePasskeyRepair,
@@ -72,6 +74,7 @@ const passkeySupportProbe = createPasskeySupportProbe({
  */
 async function performLogout() {
   stopSync();
+  window.bookishApp?.agents?.reset();
   await tarnService.logout();
   subscription.resetStatus();
 
@@ -94,6 +97,8 @@ async function performLogout() {
   // wipe path (#230), and the boot-path wipe in app.js shares this
   // helper. See core/local_db_reset.js for the failure mode.
   await deleteTarnSdkLocalDbs();
+  // Agent ingest's in-flight chunks hold decrypted titles and covers.
+  await clearAgentLocalState();
 
   // #231: this device no longer holds any account's synced books, so the
   // last-synced-account marker is meaningless — clear it, and return the
@@ -492,6 +497,43 @@ function showExportView(content) {
   });
 }
 
+// Creating an agent key re-checks the password. accountKey.view runs Tarn's
+// password step-up before fetching the stored key, so an account with no
+// stored key (Model A) still gets a real password check.
+async function verifyAccountPassword(password) {
+  try {
+    await tarnService.accountKey.view({ password });
+  } catch (err) {
+    if (/no_account_key_stored/.test(err?.message || '')) return true;
+    throw err;
+  }
+  return true;
+}
+
+function showAgentsView(content, initialGrantId) {
+  const agents = window.bookishApp?.agents;
+  if (!agents) return;
+  renderAgentsView(content, {
+    agents,
+    initialGrantId,
+    onBack: () => renderAccountPanel(content),
+    requestPassword: requestPasswordConfirmation,
+    verifyPassword: verifyAccountPassword,
+    confirm: confirmDialog,
+    copyText: text => navigator.clipboard.writeText(text),
+    toast: msg => showStatusToast(msg, { durationMs: 3000 }),
+    onWarn: (...args) => console.warn(...args),
+  });
+}
+
+/** Open Settings → Agents, optionally on one key (the review notice). */
+export function openAgentsView(grantId) {
+  if (!tarnService.isLoggedIn()) return;
+  openAccountModal();
+  const content = document.getElementById('accountModalContent');
+  if (content) showAgentsView(content, grantId);
+}
+
 function accountHubViewDeps(content) {
   return {
     identity: getAccountIdentity(),
@@ -502,6 +544,7 @@ function accountHubViewDeps(content) {
       else if (view === 'friends') showFriendsView(content);
       else if (view === 'archive') showArchiveView(content);
       else if (view === 'export') showExportView(content);
+      else if (view === 'agents') showAgentsView(content);
     },
     onLogout: async () => {
       closeAccountModal();
@@ -730,6 +773,9 @@ function humanizeAccountKeyError(err, { phraseFlow }) {
     return phraseFlow
       ? "That doesn't look like your account key. Check the spelling and try again."
       : 'Account-key check failed. Please try again.';
+  }
+  if (err?.name === 'TarnPasskeyOnlyError') {
+    return 'This needs your password. Sign out, then sign in with your username and password.';
   }
   if (/no_account_key_stored/i.test(msg)) {
     return "No account key is stored on our servers right now. Contact support if you need to restore access.";

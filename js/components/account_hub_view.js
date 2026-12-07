@@ -71,6 +71,13 @@ export function renderAccountHub(content, {
           </span>
           <span class="account-hub-chevron" aria-hidden="true">&rarr;</span>
         </button>
+        <button type="button" class="account-hub-row" data-account-view="agents">
+          <span class="account-hub-row-main">
+            <span class="account-hub-row-title">Agents</span>
+            <span class="account-hub-row-desc">Let an AI assistant add books for you</span>
+          </span>
+          <span class="account-hub-chevron" aria-hidden="true">&rarr;</span>
+        </button>
       </div>
 
       <div class="account-actions">

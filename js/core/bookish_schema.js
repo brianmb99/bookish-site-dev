@@ -107,6 +107,40 @@ export const bookishSchema = defineSchema({
       },
       shareable: true,
     },
+    // Agent write access (docs/AGENT_WRITE_ACCESS_DESIGN.md). One record per
+    // ingest batch (split into parts past PART_SIZE bookIds) lists the books
+    // an agent key added, which backs the notice, "Added by", the key's batch
+    // list and Undo. importKey = `${importId}:${part}`; importId is derived
+    // from the batch's items, so two devices ingesting the same items write
+    // the same record. Never shared: provenance stays private.
+    imports: {
+      primaryKey: 'importKey',
+      fields: {
+        importKey: 'string',
+        importId: 'string',
+        part: 'integer',
+        grantId: 'string',
+        label: 'string?',
+        addedAt: 'number',
+        sources: 'json?',
+        bookIds: 'json',
+        undoneAt: 'number?',
+      },
+    },
+    // Per-key Bookish settings for agent keys. Tarn's encrypted grant record
+    // holds the inbox key and drops the entry on revoke; the label and the
+    // review hold live here so they sync, and survive revocation for the
+    // key's batch list.
+    'agent-keys': {
+      primaryKey: 'grantId',
+      fields: {
+        grantId: 'string',
+        label: 'string',
+        holdForReview: 'boolean?',
+        createdAt: 'number?',
+        revokedAt: 'number?',
+      },
+    },
   },
 });
 
