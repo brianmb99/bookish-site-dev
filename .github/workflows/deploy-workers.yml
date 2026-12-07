@@ -1,27 +1,31 @@
 name: Deploy Bookish workers
 
-# Deploys the bookish-api and bookish-ops Cloudflare Workers from the private
-# brianmb99/bookish repo, and flips bookish-api's sign-up pause switch. It runs
-# here because GitHub only enforces required reviewers on public repositories
-# (Free, Pro, and Team plans), and bookish is private.
+# Deploys the bookish-api, bookish-ops and bookish-connector Cloudflare Workers
+# from the private brianmb99/bookish repo, and flips bookish-api's sign-up pause
+# switch. It runs here because GitHub only enforces required reviewers on public
+# repositories (Free, Pro, and Team plans), and bookish is private.
 #
 # Push one of these tags on a commit of main:
 #   bookish-api-deploy-<bookish sha>[-note]  deploy bookish-api at that bookish dev commit
 #   ops-deploy-<bookish sha>[-note]          deploy bookish-ops at that bookish dev commit
+#   connector-deploy-<bookish sha>[-note]    deploy bookish-connector (mcp.getbookish.app) at that bookish dev commit
 #   signups-pause-<note>                     REGISTRATIONS_PAUSED=true on bookish-api
 #   signups-resume-<note>                    REGISTRATIONS_PAUSED=false on bookish-api
 # Deploy bookish-api before ops when ops binds to a new bookish-api entrypoint.
 #
 # Every run waits for Brian's approval in the "production" environment, which
 # holds CLOUDFLARE_API_TOKEN (Edit Cloudflare Workers) and BOOKISH_REPO_TOKEN
-# (fine-grained, brianmb99/bookish only, Contents: read-only). Runs refuse to
-# start if that environment has no required reviewer.
+# (fine-grained, brianmb99/bookish only, Contents: read-only). It can also hold
+# CONNECTOR_TOKEN_SECRET, which connector deploys write to bookish-connector's
+# TOKEN_SECRET. Runs refuse to start if that environment has no required
+# reviewer.
 
 on:
   push:
     tags:
       - 'bookish-api-deploy-*'
       - 'ops-deploy-*'
+      - 'connector-deploy-*'
       - 'signups-pause-*'
       - 'signups-resume-*'
 
@@ -44,6 +48,7 @@ jobs:
         env:
           REPO_LEVEL_CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           REPO_LEVEL_BOOKISH: ${{ secrets.BOOKISH_REPO_TOKEN }}
+          REPO_LEVEL_CONNECTOR: ${{ secrets.CONNECTOR_TOKEN_SECRET }}
         run: |
           bad=false
           if [ -n "$REPO_LEVEL_CF" ]; then
@@ -54,8 +59,12 @@ jobs:
             echo "::error::BOOKISH_REPO_TOKEN is a repository secret. Move it to the production environment."
             bad=true
           fi
+          if [ -n "$REPO_LEVEL_CONNECTOR" ]; then
+            echo "::error::CONNECTOR_TOKEN_SECRET is a repository secret, so any workflow can read the connector's token key. Move it to the production environment."
+            bad=true
+          fi
           if $bad; then exit 1; fi
-          echo "OK: no repository-level Cloudflare or bookish tokens."
+          echo "OK: no repository-level Cloudflare, bookish or connector secrets."
       - name: production must require a reviewer
         env:
           GH_TOKEN: ${{ github.token }}
@@ -109,7 +118,7 @@ jobs:
             echo "::error::Add CLOUDFLARE_API_TOKEN (Edit Cloudflare Workers) to the production environment."
             exit 1
           fi
-          if [ "$ACTION" = bookish-api ] || [ "$ACTION" = ops ]; then
+          if [ "$ACTION" = bookish-api ] || [ "$ACTION" = ops ] || [ "$ACTION" = connector ]; then
             if [ -z "$BOOKISH_REPO_TOKEN" ]; then
               echo "::error::Add BOOKISH_REPO_TOKEN (fine-grained, brianmb99/bookish only, Contents: read-only) to the production environment."
               exit 1
@@ -124,7 +133,7 @@ jobs:
           node-version: 22
 
       - name: Check out bookish dev
-        if: env.ACTION == 'bookish-api' || env.ACTION == 'ops'
+        if: env.ACTION == 'bookish-api' || env.ACTION == 'ops' || env.ACTION == 'connector'
         uses: actions/checkout@v4
         with:
           repository: brianmb99/bookish
@@ -134,7 +143,7 @@ jobs:
           path: bookish
           persist-credentials: false
       - name: Only bookish commits on dev
-        if: env.ACTION == 'bookish-api' || env.ACTION == 'ops'
+        if: env.ACTION == 'bookish-api' || env.ACTION == 'ops' || env.ACTION == 'connector'
         run: |
           sha=$(git -C bookish rev-parse --verify --quiet "${BOOKISH_SHA}^{commit}") || {
             echo "::error::${BOOKISH_SHA} is not a commit in brianmb99/bookish."
@@ -165,6 +174,30 @@ jobs:
         run: |
           npm ci
           npx wrangler deploy
+      - name: Deploy connector
+        if: env.ACTION == 'connector'
+        working-directory: bookish/connector
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CI: "true"
+        run: |
+          npm ci
+          npx wrangler deploy
+      # Rewritten on every connector deploy while CONNECTOR_TOKEN_SECRET is set.
+      # Changing that value rotates the key and disconnects every assistant.
+      - name: Set connector TOKEN_SECRET
+        if: env.ACTION == 'connector'
+        working-directory: bookish/connector
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SECRET: ${{ secrets.CONNECTOR_TOKEN_SECRET }}
+          CI: "true"
+        run: |
+          if [ -z "$SECRET" ]; then
+            echo "CONNECTOR_TOKEN_SECRET is not set in the production environment; leaving bookish-connector's TOKEN_SECRET unchanged."
+            exit 0
+          fi
+          printf '%s' "$SECRET" | npx wrangler secret put TOKEN_SECRET --name bookish-connector
 
       # No bookish checkout needed: --name selects the Worker. Version matches
       # bookish-api/package-lock.json.
@@ -185,14 +218,17 @@ jobs:
 
       - name: Verify
         run: |
+          attempts=6
           case "$ACTION" in
             bookish-api)    url=https://bookish-api.bookish.workers.dev/health;     want='.ok == true' ;;
             ops)            url=https://bookish-ops.bookish.workers.dev/health;     want='.ok == true' ;;
+            # A new custom domain can take a few minutes to get DNS and a certificate.
+            connector)      url=https://mcp.getbookish.app/.well-known/oauth-authorization-server; want='.issuer == "https://mcp.getbookish.app"'; attempts=18 ;;
             signups-pause)  url=https://bookish-api.bookish.workers.dev/api/config; want='.registrationsPaused == true' ;;
             signups-resume) url=https://bookish-api.bookish.workers.dev/api/config; want='.registrationsPaused == false' ;;
           esac
           # Compare parsed JSON: the Workers format their responses differently.
-          for attempt in 1 2 3 4 5 6; do
+          for attempt in $(seq "$attempts"); do
             body=$(curl -sS -m 15 "$url" || true)
             if printf '%s' "$body" | jq -e "$want" >/dev/null 2>&1; then
               echo "OK: $url -> $body"
